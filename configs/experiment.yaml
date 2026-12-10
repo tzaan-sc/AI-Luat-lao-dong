@@ -1,0 +1,111 @@
+# ==============================================================================
+# Cấu hình thực nghiệm thống nhất cho M1–M5 và Ablation Study
+# Đóng băng file này trước khi chạy đánh giá chính thức trên tập `test.jsonl`.
+# ==============================================================================
+
+experiment:
+  name: "ct-legalrag-vn-labor-termination"
+  version: "0.1.0"
+  random_seed: 42
+  default_reference_date: "2026-12-10"
+
+data:
+  legal_units_path: "data/processed/legal_units.jsonl"
+  legal_relations_path: "data/processed/legal_relations.jsonl"
+  dev_benchmark_path: "data/benchmark/dev.jsonl"
+  test_benchmark_path: "data/benchmark/test.jsonl"
+
+models:
+  llm:
+    name: "Qwen/Qwen3-4B"
+    temperature: 0.0
+    max_tokens: 2048
+    seed: 42
+  embedding:
+    name: "BAAI/bge-m3"
+    max_length: 1024
+    normalize: true
+  reranker:
+    name: "BAAI/bge-reranker-v2-m3"
+    top_n: 8
+
+retrieval:
+  dense_top_k: 20
+  bm25_top_k: 20
+  rrf_k: 60
+  final_top_k: 8
+  graph_max_hops: 2
+  graph_relation_types:
+    - "GUIDES"
+    - "REFERENCES"
+    - "EXCEPTION_OF"
+    - "AMENDS"
+    - "REPLACES"
+    - "REQUIRES_CONDITION"
+
+ct_legalrag:
+  enable_query_understanding: true
+  enable_condition_decomposition: true
+  decomposition_strategy: "graph_guided" # "prompt_only" | "graph_guided"
+  enable_temporal_filter: true
+  enable_graph_expansion: true
+  enable_condition_verifier: true
+  enable_corrective_loop: true
+  max_corrective_iterations: 1
+  enable_citation_postcheck: true
+
+# Danh mục cấu hình đối chứng (M1–M5)
+systems:
+  M1_naive_rag:
+    use_bm25: false
+    use_reranker: false
+    use_graph: false
+    use_temporal_filter: false
+    use_condition_decomposition: false
+    use_condition_verifier: false
+  M2_hybrid_rag:
+    use_bm25: true
+    use_reranker: true
+    use_graph: false
+    use_temporal_filter: false
+    use_condition_decomposition: false
+    use_condition_verifier: false
+  M3_graph_rag:
+    use_bm25: true
+    use_reranker: true
+    use_graph: true
+    use_temporal_filter: false
+    use_condition_decomposition: false
+    use_condition_verifier: false
+  M4_temporal_rag:
+    use_bm25: true
+    use_reranker: true
+    use_graph: true
+    use_temporal_filter: true
+    use_condition_decomposition: false
+    use_condition_verifier: false
+  M5_ct_legalrag:
+    use_bm25: true
+    use_reranker: true
+    use_graph: true
+    use_temporal_filter: true
+    use_condition_decomposition: true
+    use_condition_verifier: true
+
+evaluation:
+  recall_k_values: [5, 10]
+  metrics:
+    - "recall@5"
+    - "recall@10"
+    - "mrr"
+    - "temporal_accuracy"
+    - "citation_f1"
+    - "condition_coverage"
+    - "exception_coverage"
+    - "answer_accuracy"
+    - "faithfulness"
+    - "latency_sec"
+  statistical_test:
+    method: "paired_bootstrap"
+    n_resamples: 10000
+    alpha: 0.05

@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment & Secrets
+.env
+.env.local
+*.key
+*.pem
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Docker local volumes & MLflow local artifacts
+docker_data/
+mlruns/
+mlartifacts/
+*.db
+*.sqlite3
+
+# Large raw files, caches & model weights (keep schemas, manifests & small benchmarks tracked)
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/corpus_manifest.csv
+data/processed/*.pkl
+data/processed/*.npy
+data/processed/*.faiss
+models/
+.cache/
+huggingface_cache/
+
+# Frontend (Node / React)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
