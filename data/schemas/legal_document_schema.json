@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ct-legalrag.local/schemas/legal_document_schema.json",
+  "title": "Vietnamese Legal Unit (Temporal-aware)",
+  "description": "Chuẩn lưu trữ một đơn vị điều khoản pháp luật Việt Nam có siêu dữ liệu hiệu lực theo thời gian.",
+  "type": "object",
+  "required": [
+    "unit_id",
+    "doc_code",
+    "doc_title",
+    "doc_type",
+    "version_tag",
+    "hierarchy_level",
+    "article_number",
+    "text",
+    "effective_from",
+    "status"
+  ],
+  "properties": {
+    "unit_id": {
+      "type": "string",
+      "description": "ID duy nhất dạng <DOC_CODE>:<VERSION_TAG>:Art<NN>[:Cl<MM>][:Pt<x>]",
+      "pattern": "^[A-Za-z0-9\\-]+:[A-Za-z0-9\\.\\-]+:Art[0-9a-z]+(:Cl[0-9]+)?(:Pt[a-z0-9]+)?$"
+    },
+    "parent_unit_id": {
+      "type": ["string", "null"],
+      "description": "ID của đơn vị cha (Article của Clause, Clause của Point)"
+    },
+    "doc_code": {
+      "type": "string",
+      "examples": ["45-2019-QH14", "145-2020-ND-CP", "74-2025-QH15", "337-2025-ND-CP"]
+    },
+    "doc_title": {
+      "type": "string"
+    },
+    "doc_type": {
+      "type": "string",
+      "enum": ["Code", "Law", "Decree", "Circular", "Resolution", "ConsolidatedDoc"]
+    },
+    "version_tag": {
+      "type": "string",
+      "examples": ["v2021", "v2026-01", "v2026-07"]
+    },
+    "hierarchy_level": {
+      "type": "string",
+      "enum": ["Article", "Clause", "Point"]
+    },
+    "chapter": {
+      "type": ["string", "null"]
+    },
+    "section": {
+      "type": ["string", "null"]
+    },
+    "article_number": {
+      "type": "string",
+      "examples": ["35", "36", "37", "46"]
+    },
+    "article_title": {
+      "type": ["string", "null"]
+    },
+    "clause_number": {
+      "type": ["string", "null"]
+    },
+    "point_label": {
+      "type": ["string", "null"]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "context_header": {
+      "type": "string",
+      "description": "Tiêu đề phân cấp ghép sẵn để tăng chất lượng embedding (VD: 'Bộ luật Lao động 45/2019/QH14 > Chương III > Điều 36: Quyền đơn phương chấm dứt HĐLĐ của NSDLĐ')"
+    },
+    "issued_date": {
+      "type": ["string", "null"],
+      "format": "date"
+    },
+    "effective_from": {
+      "type": "string",
+      "format": "date",
+      "description": "Ngày bắt đầu có hiệu lực (YYYY-MM-DD)"
+    },
+    "effective_to": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Ngày hết hiệu lực (YYYY-MM-DD) hoặc null nếu vẫn còn hiệu lực"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "amended", "repealed", "partially_amended"]
+    },
+    "amending_doc_code": {
+      "type": ["string", "null"],
+      "description": "Số hiệu văn bản sửa đổi/bãi bỏ đơn vị này (nếu có)"
+    },
+    "topic_tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "examples": [["termination", "unilateral_employer", "notice_period"]]
+    },
+    "source_url": {
+      "type": ["string", "null"]
+    }
+  }
+}

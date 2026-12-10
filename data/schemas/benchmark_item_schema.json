@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ct-legalrag.local/schemas/benchmark_item_schema.json",
+  "title": "CT-LegalRAG Vietnamese Labor Law Benchmark Item",
+  "description": "Chuẩn dữ liệu một câu hỏi kiểm thử có chú thích điều kiện bắt buộc, ngoại lệ và mốc thời gian.",
+  "type": "object",
+  "required": [
+    "id",
+    "split",
+    "category",
+    "actor_role",
+    "query",
+    "event_date",
+    "is_underspecified",
+    "gold_verdict",
+    "gold_citations",
+    "required_conditions",
+    "applicable_exceptions",
+    "gold_answer_summary"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "examples": ["BENCH_001", "SAMPLE_001"]
+    },
+    "split": {
+      "type": "string",
+      "enum": ["sample", "dev", "test"]
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "Q1_lookup",
+        "Q2_condition",
+        "Q3_exception",
+        "Q4_multihop",
+        "Q5_temporal",
+        "Q6_compare"
+      ]
+    },
+    "actor_role": {
+      "type": "string",
+      "enum": ["employee", "employer", "both"]
+    },
+    "query": {
+      "type": "string",
+      "minLength": 10
+    },
+    "event_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Mốc ngày xảy ra sự việc chính (YYYY-MM-DD)"
+    },
+    "comparison_date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Mốc ngày thứ hai nếu là câu hỏi so sánh Q6_compare"
+    },
+    "is_underspecified": {
+      "type": "boolean",
+      "description": "True nếu câu hỏi cố tình thiếu dữ kiện quan trọng và hệ thống cần chỉ ra điều kiện thiếu"
+    },
+    "gold_verdict": {
+      "type": "string",
+      "enum": [
+        "LEGAL",
+        "ILLEGAL",
+        "CONDITIONAL_NEED_INFO",
+        "FACTUAL_EXPLANATION"
+      ]
+    },
+    "gold_citations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" },
+      "description": "Danh sách unit_id chuẩn xác (có phiên bản hiệu lực tại event_date)"
+    },
+    "required_conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["condition_id", "description", "expected_status"],
+        "properties": {
+          "condition_id": { "type": "string" },
+          "description": { "type": "string" },
+          "expected_status": {
+            "type": "string",
+            "enum": ["SATISFIED", "VIOLATED", "MISSING_INFO", "NOT_APPLICABLE"]
+          },
+          "supporting_citation": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "applicable_exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["exception_id", "description", "expected_status"],
+        "properties": {
+          "exception_id": { "type": "string" },
+          "description": { "type": "string" },
+          "expected_status": {
+            "type": "string",
+            "enum": ["TRIGGERED_VIOLATED", "TRIGGERED_WAIVED", "MISSING_INFO", "NOT_APPLICABLE"]
+          },
+          "supporting_citation": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "gold_answer_summary": {
+      "type": "string",
+      "description": "Tóm tắt đáp án chuẩn dùng cho đánh giá và đối chiếu"
+    },
+    "verification_notes": {
+      "type": "string",
+      "description": "Ghi chú kiểm duyệt đối chiếu nguyên văn luật"
+    }
+  }
+}
