@@ -41,21 +41,21 @@ Máy hiện tại có **32 GB RAM**, **AMD Radeon 780M iGPU**, **Python 3.11.9**
 Khởi tạo đầy đủ công cụ, kiểm tra kết nối cơ sở dữ liệu và thống nhất quy trình làm việc khoa học (versioning, logging, không leak dữ liệu).
 
 ### Các bước chi tiết
-- [ ] **P0.1 — Cấu hình biến môi trường**
+- [x] **P0.1 — Cấu hình biến môi trường**
   - Sao chép `.env.example` thành `.env`, điền mật khẩu Neo4j và thông tin endpoint LLM.
   - *Deliverable:* File `.env` đã cấu hình (không commit lên Git).
-- [ ] **P0.2 — Cài đặt môi trường Python với `uv`**
+- [x] **P0.2 — Cài đặt môi trường Python với `uv`**
   - Chạy `uv sync` để cài thư viện nền tảng. Khi đến Phase 3 mới cài thêm nhóm nặng (`uv sync --extra retrieval --extra eval`).
   - *Deliverable:* Thư mục `.venv/` tạo thành công, import được `ct_legalrag`.
-- [ ] **P0.3 — Khởi chạy hạ tầng Docker (Qdrant, Neo4j, MLflow)**
+- [x] **P0.3 — Khởi chạy hạ tầng Docker (Qdrant, Neo4j, MLflow)**
   - Mở Docker Desktop, chạy `docker compose up -d`.
   - Truy cập kiểm tra 3 giao diện: Qdrant (`:6333/dashboard`), Neo4j (`:7474`), MLflow (`:5000`).
   - *Deliverable:* Cả 3 container ở trạng thái `Up (healthy)`.
-- [ ] **P0.4 — Thiết lập kênh chạy `Qwen3-4B`**
-  - Chọn 1 phương án dev local (cài Ollama + `ollama run qwen3:4b`) và 1 phương án chạy batch đánh giá (Colab/Cloud GPU với vLLM phục vụ `Qwen/Qwen3-4B`).
+- [x] **P0.4 — Thiết lập kênh chạy `Qwen3-4B`**
+  - Chọn 1 phương án dev local (cài Ollama + `ollama run qwen3:4b`) và 1 phương án chạy batch đánh giá (Colab/Cloud GPU với vLLM phục vụ `Qwen/Qwen3-4B`). *(Đã cấu hình thành công Kaggle GPU T4 x2 + vLLM + Cloudflare Tunnel HTTP/2).*
   - Cập nhật `LLM_BASE_URL`, `LLM_MODEL` vào `.env`.
   - *Deliverable:* Gọi thử được 1 prompt tiếng Việt trả về JSON hợp lệ.
-- [ ] **P0.5 — Chạy kiểm tra sức khỏe môi trường**
+- [x] **P0.5 — Chạy kiểm tra sức khỏe môi trường**
   - Chạy `uv run python scripts/check_env.py`.
   - *Deliverable:* Tất cả mục kiểm tra (Python, Qdrant, Neo4j, MLflow, LLM) báo `OK`.
 - [ ] **P0.6 — Quy ước Git & quản lý tài liệu**
