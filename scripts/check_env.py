@@ -16,19 +16,21 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 
-def check_http(name: str, url: str, timeout: float = 3.0) -> tuple[bool, str]:
+def check_http(
+    name: str,
+    url: str,
+    timeout: float = 5.0,
+    headers: dict[str, str] | None = None,
+) -> tuple[bool, str]:
     import urllib.error
     import urllib.request
 
     try:
-        req = urllib.request.Request(url, method="GET")
+        req = urllib.request.Request(url, method="GET", headers=headers or {})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return True, f"HTTP {resp.status} ({url})"
     except urllib.error.HTTPError as e:
-        # Một số endpoint như /v1/models có thể cần auth nhưng server vẫn sống
-        if e.code in (401, 403):
-            return True, f"Reachable HTTP {e.code} ({url})"
-        return False, f"HTTP {e.code} ({url})"
+        return False, f"HTTP {e.code} ({url}) — kiểm tra lại API key hoặc URL"
     except Exception as e:
         return False, f"Không kết nối được ({url}): {e}"
 
@@ -79,12 +81,14 @@ def main() -> int:
     neo4j_password = os.getenv("NEO4J_PASSWORD", "ct_legalrag_dev_password")
     mlflow_uri = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000").rstrip("/")
     llm_base_url = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1").rstrip("/")
+    llm_api_key = os.getenv("LLM_API_KEY", "").strip()
+    llm_headers = {"Authorization": f"Bearer {llm_api_key}"} if llm_api_key else {}
 
     checks = [
         ("Qdrant", *check_http("Qdrant", f"{qdrant_url}/readyz")),
         ("Neo4j", *check_neo4j(neo4j_uri, neo4j_user, neo4j_password)),
         ("MLflow", *check_http("MLflow", f"{mlflow_uri}/health")),
-        ("LLM Endpoint", *check_http("LLM", f"{llm_base_url}/models")),
+        ("LLM Endpoint", *check_http("LLM", f"{llm_base_url}/models", timeout=8.0, headers=llm_headers)),
     ]
 
     print("-" * 72)
@@ -102,8 +106,9 @@ def main() -> int:
 
     print("Một số dịch vụ chưa chạy. Gợi ý:")
     print("  1. Khởi chạy Qdrant/Neo4j/MLflow: docker compose up -d")
-    print("  2. Khởi chạy LLM local (Ollama):  ollama serve  &&  ollama pull qwen3:4b")
-    print("     (hoặc trỏ LLM_BASE_URL trong .env sang endpoint vLLM / Cloud GPU)")
+    print("  2. Khởi chạy Qwen3-4B trên Kaggle GPU: upload notebooks/kaggle_qwen3_server.ipynb")
+    print("     lên Kaggle (GPU T4 x2 + Internet), chạy và dán LLM_BASE_URL vào .env")
+    print("     (hoặc chạy offline bằng Ollama: ollama serve && ollama pull qwen3:4b)")
     return 1
 
 
