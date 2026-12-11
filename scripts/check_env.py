@@ -42,7 +42,7 @@ def check_neo4j(uri: str, user: str, password: str) -> tuple[bool, str]:
         return False, "Chưa cài gói `neo4j` (chạy `uv sync`)"
 
     try:
-        driver = GraphDatabase.driver(uri, auth=(user, password))
+        driver = GraphDatabase.driver(uri, auth=(user, password), connection_timeout=5.0)
         driver.verify_connectivity()
         driver.close()
         return True, f"Kết nối Bolt thành công ({uri})"
