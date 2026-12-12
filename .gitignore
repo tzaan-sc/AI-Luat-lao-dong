@@ -28,7 +28,8 @@ mlartifacts/
 *.db
 *.sqlite3
 
-# Large raw files, caches & model weights (keep schemas, manifests & small benchmarks tracked)
+# Large raw files, paper PDFs, caches & model weights (keep schemas, manifests & small benchmarks tracked)
+docs/literature/pdfs/*.pdf
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/corpus_manifest.csv
@@ -50,3 +51,5 @@ frontend/.vite/
 .DS_Store
 Thumbs.db
 *.log
+
+notebooks/api-token.png
