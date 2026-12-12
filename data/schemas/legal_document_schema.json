@@ -20,7 +20,7 @@
     "unit_id": {
       "type": "string",
       "description": "ID duy nhất dạng <DOC_CODE>:<VERSION_TAG>:Art<NN>[:Cl<MM>][:Pt<x>]",
-      "pattern": "^[A-Za-z0-9\\-]+:[A-Za-z0-9\\.\\-]+:Art[0-9a-z]+(:Cl[0-9]+)?(:Pt[a-z0-9]+)?$"
+      "pattern": "^[A-Za-z0-9\\-]+:[A-Za-z0-9\\.\\-]+:Art[0-9a-z]+(:Cl[0-9]+[a-z]?)?(:Pt[a-z0-9]+)?$"
     },
     "parent_unit_id": {
       "type": ["string", "null"],
