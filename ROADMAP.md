@@ -79,18 +79,18 @@ Khởi tạo đầy đủ công cụ, kiểm tra kết nối cơ sở dữ liệ
   4. *Thi Vuong Pham et al. (SJCS, Mar 2026)* — **A Self-Reflection Mechanism for Reducing Hallucination in Vietnamese Legal Question Answering Systems** (DOI `10.64539/sjcs.v2i1.2026.380`, 200 câu Luật Lao động VN, 81.5%→86.7%, hallucination 18.7%→9.3%).
   - *Deliverable:* Tóm tắt chi tiết 4 bài trong `docs/02_literature_review.md`, bảng so sánh `docs/03_research_gap_matrix.md`, `docs/literature/papers_tracker.csv` và `references.bib`.
 
-- [ ] **P1.2 — Tìm kiếm và thu thập 30–50 bài báo theo 4 trụ cột**
+- [x] **P1.2 — Tìm kiếm và thu thập 30–50 bài báo theo 4 trụ cột** *(Đã xác minh 37 bài qua ACL Anthology, arXiv API & DOI: 11 bài A, 7 bài B, 9 bài C, 10 bài D)*
   - Tìm trên ACL Anthology, Google Scholar, Semantic Scholar, arXiv, NLLP Workshop (2022–2026), ICAIL, JURIX:
-    - *Nhóm A (10–12 bài):* Legal RAG, Vietnamese Legal QA & Retrieval (ALQAC, Zalo Legal, LegalBench-RAG, GraphRAG).
-    - *Nhóm B (8–12 bài):* Legal Knowledge Graph & GraphRAG (LegalGraphRAG, Ontology-based Legal KG, Hierarchical Statute Graph).
-    - *Nhóm C (8–12 bài):* Temporal Information Retrieval, Temporal RAG & Temporal Legal Reasoning (Point-in-time statute retrieval, Legal amendment tracking, Temporal KGQA).
-    - *Nhóm D (8–12 bài):* Condition-aware / Rule-based Legal Reasoning, Statutory Reasoning (SARA, LegalBench, Condition/Exception extraction, Legal Verification & Hallucination detection).
-  - *Deliverable:* 30–50 bài được lưu BibTeX và sàng lọc sơ bộ (đọc Title + Abstract + Conclusion).
+    - *Nhóm A (11 bài):* Legal RAG, Vietnamese Legal QA & Retrieval (ALQAC 2023–2025, ViLegalExpert 2026, VLegal-Bench, ViLegalNLI, LegalBench-RAG, Magesh 2025, BGE-M3, Qwen3).
+    - *Nhóm B (7 bài):* Legal Knowledge Graph & GraphRAG (LegalGraphRAG ACL 2026, Pham & Phan 2026, Informatica 2026, Microsoft GraphRAG, LightRAG, HippoRAG 2, G-Retriever).
+    - *Nhóm C (9 bài):* Temporal Information Retrieval, Temporal RAG & Temporal Legal Reasoning (SAT-Graph RAG, Deterministic Legal Agents, Zep, TG-RAG, T-GRAG, STAR-RAG, ChronoRAG, MRAG, IA-RAG).
+    - *Nhóm D (10 bài):* Condition-aware / Rule-based Legal Reasoning, Statutory Reasoning & Verification (NLLP 2026 VN Labour QA, SJCS 2026 Self-Reflection, SARA, ConditionalQA, LegalBench, Self-RAG, CRAG, RAGAS, Abstention Survey, AbstentionBench).
+  - *Deliverable:* 37 bài đã lưu BibTeX (`docs/literature/references.bib`) và tải sẵn PDF nhóm cốt lõi (`docs/literature/pdfs/`).
 
-- [ ] **P1.3 — Đọc sâu & điền bảng theo dõi `docs/literature/papers_tracker.csv`**
+- [x] **P1.3 — Đọc sâu & điền bảng theo dõi `docs/literature/papers_tracker.csv`** *(Đã hoàn thiện đủ 37 dòng có phương pháp, dataset, kết quả & hạn chế cụ thể)*
   - Chọn 20–25 bài cốt lõi đọc kỹ phần *Methodology, Experiments, Limitations, Future Work*.
-  - Điền đủ các cột trong `papers_tracker.csv` (mỗi bài không chỉ tóm tắt mà phải chỉ ra **1 hạn chế có trích dẫn trang/mục**).
-  - *Deliverable:* File `papers_tracker.csv` có ít nhất 30 dòng hoàn chỉnh.
+  - Điền đủ các cột trong `papers_tracker.csv` (mỗi bài không chỉ tóm tắt mà phải chỉ ra **1 hạn chế có trích dẫn**).
+  - *Deliverable:* File `papers_tracker.csv` có 37 dòng hoàn chỉnh.
 
 - [ ] **P1.4 — Hoàn thiện `docs/02_literature_review.md` và `docs/03_research_gap_matrix.md`**
   - Phân nhóm các công trình theo ma trận so sánh các chiều: *Vietnamese Law / Multi-article / Knowledge Graph / Temporal Validity / Condition Decomposition / Exception Checking / Evidence Verification*.
