@@ -92,23 +92,23 @@ Khởi tạo đầy đủ công cụ, kiểm tra kết nối cơ sở dữ liệ
   - Điền đủ các cột trong `papers_tracker.csv` (mỗi bài không chỉ tóm tắt mà phải chỉ ra **1 hạn chế có trích dẫn**).
   - *Deliverable:* File `papers_tracker.csv` có 37 dòng hoàn chỉnh.
 
-- [ ] **P1.4 — Hoàn thiện `docs/02_literature_review.md` và `docs/03_research_gap_matrix.md`**
-  - Phân nhóm các công trình theo ma trận so sánh các chiều: *Vietnamese Law / Multi-article / Knowledge Graph / Temporal Validity / Condition Decomposition / Exception Checking / Evidence Verification*.
+- [x] **P1.4 — Hoàn thiện `docs/02_literature_review.md` và `docs/03_research_gap_matrix.md`** *(Hoàn thành tổng hợp 37 bài theo 4 trụ cột + bảng so sánh 14 công trình tiêu biểu)*
+  - Phân nhóm các công trình theo ma trận so sánh các chiều: *Vietnamese Law / Multi-article / Knowledge Graph / Temporal Validity / Condition Decomposition / Exception Checking / Evidence Verification / Underspecified Queries*.
   - Chỉ rõ khoảng trống giao nhau giữa 3 trục: **(1) Temporal Validity + (2) Condition & Exception Coverage + (3) Vietnamese Labor Law**.
   - *Deliverable:* Bảng Related Work Comparison & Research Gap Matrix hoàn chỉnh.
 
-- [ ] **P1.5 — Chốt `docs/01_research_scope.md` và `docs/04_research_questions_and_method.md`**
-  - Chốt rõ ranh giới phạm vi: Những chủ đề nằm **IN-SCOPE** (Điều 34–48 BLLĐ, các điều liên quan về bảo vệ thai sản/người cao tuổi/cán bộ công đoàn, NĐ 145/2020, Luật Việc làm 2025, NĐ 337/2025 về HĐLĐ điện tử) và **OUT-OF-SCOPE** (tranh chấp tập thể, đình công, tố tụng tòa án, tính thuế TNCN chi tiết...).
-  - Chốt 3–4 câu hỏi nghiên cứu (`RQ1–RQ4`) gắn trực tiếp với giả thuyết (`H1–H4`) và kiểm định lại 4 đóng góp dự kiến (`C1–C4`).
+- [x] **P1.5 — Chốt `docs/01_research_scope.md` và `docs/04_research_questions_and_method.md`** *(Đã xác minh 4 mốc chuyển giao hiệu lực 2021–2026 + chốt RQ1–RQ4, H1–H4, C1–C4)*
+  - Chốt rõ ranh giới phạm vi: Những chủ đề nằm **IN-SCOPE** (Điều 34–48 BLLĐ, Điều 137 & Điều 139 sửa đổi theo Luật 113/2025 hiệu lực 01/07/2026, Điều 7–8 NĐ 145/2020, Luật Việc làm 38/2013 vs 74/2025 Điều 38–39, NĐ 337/2025 Điều 9) và **OUT-OF-SCOPE**.
+  - Chốt 4 câu hỏi nghiên cứu (`RQ1–RQ4`) gắn trực tiếp với giả thuyết (`H1–H4`) và kiểm định lại 4 đóng góp dự kiến (`C1–C4`).
   - *Deliverable:* Tài liệu Scope, RQs và Kiến trúc chi tiết CT-LegalRAG.
 
-- [ ] **P1.6 — Chốt thiết kế thực nghiệm & định nghĩa toán học các chỉ số (`docs/05_experimental_design.md`)**
+- [x] **P1.6 — Chốt thiết kế thực nghiệm & định nghĩa toán học các chỉ số (`docs/05_experimental_design.md`)** *(Đã chốt M1–M5, 7 biến thể Ablation, 9 chỉ số, Paired Bootstrap/McNemar & Human Eval 50 câu)*
   - Định nghĩa công thức chính xác cho **Condition Coverage**, **Exception Coverage**, **Temporal Accuracy**, **Citation Accuracy**, **Answer Accuracy**, **Faithfulness**.
-  - Quy định rõ giao thức chấm tự động (LLM-as-a-Judge / deterministic matching) và giao thức Human Evaluation (thang điểm, số người chấm, chỉ số Cohen's Kappa).
+  - Quy định rõ giao thức chấm tự động (Rubric-based Atomic Evaluator không tự chấm) và giao thức Human Evaluation (Blind A/B 50 câu, Cohen's Kappa).
   - *Deliverable:* Tài liệu `docs/05_experimental_design.md` đã chốt.
 
-- [ ] **✅ GATE 1 — Tự phản biện trước khi sang Phase 2**
-  - Trả lời trôi chảy câu hỏi của hội đồng: *"Đã có NLLP 2026 về luật lao động VN và LegalGraphRAG ACL 2026 rồi, vậy đóng góp mới thực sự của bạn nằm ở đâu và đo bằng chỉ số nào?"*
+- [x] **✅ GATE 1 — Tự phản biện trước khi sang Phase 2** *(Đạt chuẩn — đã có bằng chứng cứng từ 37 bài báo & 4 công trình mỏ neo 2026)*
+  - Trả lời trôi chảy câu hỏi của hội đồng: *"Đã có NLLP 2026, LegalGraphRAG ACL 2026, Vietnamese KG+RAG 2026 và Self-Reflection ĐH Sài Gòn 03/2026 rồi, vậy đóng góp mới thực sự của bạn nằm ở đâu và đo bằng chỉ số nào?"*
 
 ---
 

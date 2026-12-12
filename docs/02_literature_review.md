@@ -1,110 +1,69 @@
 # 02. Tổng quan Nghiên cứu (Literature Review)
 
-> **Mục tiêu Phase 1:** Khảo sát **30–50 bài báo** trong 4 trụ cột liên quan, bắt đầu từ việc mổ xẻ sâu **4 công trình "mỏ neo" năm 2026** (hoàn thành `P1.1`) để tạo bằng chứng trực diện cho Research Gap.  
-> **Bảng quản lý danh sách bài báo:** [`docs/literature/papers_tracker.csv`](./literature/papers_tracker.csv)  
+> **Trạng thái:** Hoàn chỉnh (Gate 1 — dựa trên **37 bài báo khoa học** đã xác minh qua ACL Anthology, arXiv API và DOI).  
+> **Bảng theo dõi chi tiết:** [`docs/literature/papers_tracker.csv`](./literature/papers_tracker.csv)  
 > **Thư viện BibTeX:** [`docs/literature/references.bib`](./literature/references.bib)
 
 ---
 
-## 1. Bốn công trình "Mỏ neo" năm 2026 (Đã hoàn tất kiểm chứng ở `P1.1`)
+## 1. Bốn công trình "Mỏ neo" năm 2026 (Anchor Papers)
 
 ### 1.1. [P01] Nguyen Minh Chi et al. (NLLP 2026 @ EMNLP 2026)
-- **Tiêu đề:** *Cross-Lingual Legal QA for Vietnamese Labour Law: Retrieval, Translation, and Verifier-Guided Correction*
-- **Tác giả:** Nguyen Minh Chi, Mo El-Haj, Nguyen Ha Thanh, Dawn Knight, Paul Rayson
-- **Nguồn chính thức:** ACL Anthology `2026.nllp-1.21` (tr. 257+), https://aclanthology.org/2026.nllp-1.21/ | arXiv: https://arxiv.org/abs/2609.27376
-- **Phương pháp & Thực nghiệm:**
-  - Xây dựng bộ đánh giá song ngữ Việt–Anh gồm **231 cặp QA** về Luật Lao động Việt Nam, trong đó **75 câu** được chú thích sâu cho **5 hiện tượng suy luận pháp lý khó**.
-  - So sánh truy xuất xuyên ngôn ngữ Anh→Việt: **Dense retrieval** ($R@5 = 0.358$) vượt xa learned-sparse ($R@5 = 0.032$) và nhỉnh hơn hybrid nhẹ; vị trí đặt bước dịch thuật không tạo khác biệt có ý nghĩa thống kê với chỉ số faithfulness tự động.
-  - Đề xuất **Verifier-Guided Correction** tách câu trả lời thành từng mệnh đề (claim decomposition), kiểm tra tính truy tới được của trích dẫn (citation reachability), suy luận tương thích (entailment) và sửa mâu thuẫn; đồng thời đề xuất **6 chẩn đoán faithfulness tự động** (*citations, modality, exceptions, procedures, conclusions, evidential support*).
-- **Kết quả & Hạn chế đã công bố (Bằng chứng trực tiếp cho Gap G1 & G2):**
-  - Cơ chế Verifier giúp tăng khả năng bảo toàn trích dẫn thêm **+0.022 đến +0.034**, nhưng **không tạo ra cải thiện đáng tin cậy ở các chiều đánh giá còn lại**.
-  - Đánh giá con người chỉ ra **độ lệch giữa chỉ số tự động và cảm nhận chuyên môn**, đồng thời phơi bày điểm yếu cốt lõi của pipeline: **thiếu tính đầy đủ của quy trình pháp lý (*procedural completeness*) và bỏ sót các điều kiện/bước bắt buộc theo luật**.
-  - Không có Knowledge Graph quan hệ văn bản, không lọc hiệu lực theo mốc thời gian (`event_date`), không xử lý có cấu trúc câu hỏi thiếu dữ kiện.
-
----
+- **Tiêu đề:** *Cross-Lingual Legal QA for Vietnamese Labour Law: Retrieval, Translation, and Verifier-Guided Correction* (`2026.nllp-1.21` / `arXiv:2609.27376`)
+- **Đóng góp & Kết quả:** Xây dựng bộ đánh giá song ngữ Anh–Việt gồm **231 cặp QA** Luật Lao động VN (trong đó **75 câu** chú thích **5 hiện tượng suy luận pháp lý khó**); so sánh truy xuất xuyên ngôn ngữ (Dense $R@5 = 0.358$ vượt xa learned-sparse $0.032$); đề xuất **Verifier-Guided Correction** (tách mệnh đề, kiểm tra khả năng truy tới trích dẫn và suy luận tương thích) cùng **6 chẩn đoán faithfulness tự động** (*citations, modality, exceptions, procedures, conclusions, evidential support*).
+- **Hạn chế cốt lõi:** Verifier chỉ cải thiện bảo toàn trích dẫn (`+0.022` đến `+0.034`), **không mang lại cải thiện đáng tin cậy ở các chiều còn lại**. Đánh giá con người chỉ rõ pipeline vẫn yếu ở **tính đầy đủ quy trình (*procedural completeness*) và bỏ sót điều kiện pháp lý bắt buộc**. Không có đồ thị tri thức theo thời gian hay xử lý câu hỏi thiếu dữ kiện.
 
 ### 1.2. [P02] Zerui Chen et al. (ACL 2026 Main — Long Papers)
-- **Tiêu đề:** *LegalGraphRAG: Multi-Agent Graph Retrieval-Augmented Generation for Reliable Legal Reasoning*
-- **Tác giả:** Zerui Chen, Qinggang Zhang, Zhishang Xiang, Zhimin Wei, Linfeng Gao, Xiao Huang, Zhihong Zhang, Jinsong Su
-- **Nguồn chính thức:** ACL 2026 Vol. 1, `2026.acl-long.1738` (tr. 37455–37484), https://aclanthology.org/2026.acl-long.1738/ | GitHub: https://github.com/XMUDeepLIT/LegalGraphRAG
-- **Phương pháp & Thực nghiệm:**
-  - Giải quyết 2 nút thắt của GraphRAG phẳng: dữ liệu pháp lý đa tầng (tình tiết vụ việc vs điều luật vs nguyên tắc tư pháp) và suy luận thiếu minh bạch.
-  - Đề xuất **Hierarchical Legal Graph (HLG)** + kiến trúc **3 tác tử (Multi-Agent)**: *Researcher* (truy xuất ứng viên từ đồ thị), *Auditor* (kiểm toán tính hợp lệ đối chiếu văn bản gốc), *Adjudicator* (tổng hợp phán quyết).
-  - Đánh giá trên các benchmark luật hình sự Trung Quốc (**CAIL2018**, **CMDL** — dự đoán tội danh, điều luật áp dụng, mức án); backbone mặc định **`Qwen3-8B`**, embedding **`BGE-M3`**, xây đồ thị bằng `GPT-4o-mini`; so sánh với Naive RAG, G-retriever, RAPTOR, LightRAG, HippoRAG2.
-  - **Kết quả Ablation đáng chú ý:** Bỏ cấu trúc phân cấp đồ thị làm tụt hiệu năng **~7.2%**, và bỏ tác tử *Auditor* làm giảm mạnh cả độ chính xác lẫn khả năng truy vết.
-- **Hạn chế so với bài toán của ta (Bằng chứng cho Gap G3 & tính khác biệt kiến trúc):**
-  - Tập trung vào **luật hình sự / dự đoán bản án Trung Quốc**, không phải bài toán tư vấn tuân thủ đa điều kiện của **Luật Lao động Việt Nam**.
-  - **Đồ thị tĩnh (static graph):** không mô hình hóa khoảng thời gian hiệu lực `[effective_from, effective_to]` trên nút/cạnh để xử lý các đợt sửa đổi văn bản theo ngày sự việc `event_date`.
-  - Chi phí dựng đồ thị (`GPT-4o-mini`) và số lượt gọi LLM đa tác tử lớn; không thiết kế bảng kiểm chứng điều kiện bắt buộc & cờ thiếu dữ kiện (`MISSING_INFO`) tối ưu cho mô hình gọn nhẹ **`Qwen3-4B`**.
-  - *Điểm cộng củng cố stack của ta:* Việc ACL 2026 sử dụng `BGE-M3` và họ `Qwen3` cho thấy lựa chọn công nghệ (`BGE-M3` + `Qwen3-4B`) hoàn toàn theo sát chuẩn hiện đại của cộng đồng.
-
----
+- **Tiêu đề:** *LegalGraphRAG: Multi-Agent Graph Retrieval-Augmented Generation for Reliable Legal Reasoning* (`2026.acl-long.1738`, tr. 37455–37484)
+- **Đóng góp & Kết quả:** Xây dựng **Hierarchical Legal Graph (HLG)** tách biệt tình tiết vụ án, điều luật và nguyên tắc pháp lý + kiến trúc **3 tác tử (*Researcher, Auditor, Adjudicator*)** dùng backbone mặc định **`Qwen3-8B`**, embedding **`BGE-M3`**, xây đồ thị bằng `GPT-4o-mini`; đánh giá trên luật hình sự Trung Quốc (**CAIL2018**, **CMDL**). Ablation cho thấy bỏ cấu trúc phân cấp làm giảm ~7.2%, bỏ *Auditor* làm giảm mạnh độ chính xác & khả năng truy vết.
+- **Hạn chế cốt lõi:** Đồ thị **tĩnh** (không có `[effective_from, effective_to]`), đánh giá trên dự đoán tội danh/mức án Trung Quốc thay vì tuân thủ đa điều kiện Luật Lao động VN, chi phí multi-agent cao và chưa thiết kế kiểm chứng điều kiện/ngoại lệ hoặc báo thiếu dữ kiện (`MISSING_INFO`) cho mô hình nhỏ `Qwen3-4B`.
 
 ### 1.3. [P03] Vuong T. Pham & Minh Phan (DS Journal, Jan 2026)
-- **Tiêu đề:** *Integrating Knowledge Graph with Retrieval-Augmented Generation for Vietnamese Legal Question Answering*
-- **Tác giả:** Vuong T. Pham, Minh Phan (Trường Đại học Sài Gòn, Việt Nam)
-- **Nguồn chính thức:** *DS Journal of Digital Science and Technology*, Vol. 5, No. 1, tr. 1–13, 01/2026 | DOI: https://doi.org/10.59232/DST-V5I1P101
-- **Phương pháp & Thực nghiệm:**
-  - Xây dựng **Document-Aware Knowledge Graph** phản ánh đúng cấu trúc phân cấp văn bản quy phạm pháp luật Việt Nam (`Document → Chapter → Section → Article → Clause → Point`) kết hợp quan hệ tham chiếu chéo.
-  - Dùng hàm xếp hạng lai (hybrid ranking kết hợp độ tương đồng ngữ nghĩa và độ tin cậy đồ thị) + constrained prompting để ép trích dẫn đến cấp điều khoản.
-  - Đánh giá trên 3 lĩnh vực luật Việt Nam (*Luật Giao dịch điện tử, Luật Đất đai, Luật Lao động*), đạt **85,7% Answer Accuracy**, vượt vượt trội BM25 (62,3%) và pure LLM (71,5%).
-- **Hạn chế & Ý nghĩa định vị:**
-  - Chứng minh **chỉ xây dựng GraphRAG tĩnh cho pháp luật Việt Nam không còn đủ mới** về mặt khoa học.
-  - Hệ thống hoạt động trên snapshot luật tĩnh (không xử lý phiên bản hiệu lực theo `event_date`), sinh câu trả lời một lượt không có vòng kiểm chứng điều kiện/ngoại lệ bắt buộc và không xử lý tình huống thiếu dữ kiện.
+- **Tiêu đề:** *Integrating Knowledge Graph with Retrieval-Augmented Generation for Vietnamese Legal Question Answering* (DOI: `10.59232/DST-V5I1P101`)
+- **Đóng góp & Kết quả:** Xây dựng Document-Aware KG phân cấp văn bản luật Việt Nam (`Document → Chapter → Section → Article → Clause → Point` + cross-references) + hybrid ranking + constrained citation prompting; đạt **85,7% Answer Accuracy** trên 3 lĩnh vực (Giao dịch điện tử, Đất đai, Lao động), vượt BM25 (62,3%) và pure LLM (71,5%).
+- **Hạn chế cốt lõi:** Khẳng định **GraphRAG tĩnh cho luật VN không còn đủ mới**; thiếu lọc hiệu lực theo thời gian, thiếu vòng kiểm chứng điều kiện/ngoại lệ và xử lý câu thiếu dữ kiện.
+
+### 1.4. [P04] Thi Vuong Pham et al. (SJCS, Mar 2026)
+- **Tiêu đề:** *A Self-Reflection Mechanism for Reducing Hallucination in Vietnamese Legal Question Answering Systems* (DOI: `10.64539/sjcs.v2i1.2026.380`)
+- **Đóng góp & Kết quả:** Công trình nối tiếp trực tiếp từ `P03`, chuyên sâu vào **Luật Lao động VN** (18 văn bản, 489 khái niệm, 1.876 quan hệ, 3.245 bộ ba, **200 câu kiểm thử**). Tích hợp vòng lặp **Self-Reflection** (*generate–evaluate–refine*, trung bình 1,8 vòng/câu) với điểm lai ($\alpha = 0.4$ khớp ngữ cảnh + $\beta = 0.6$ độ tự tin sigmoid), nâng accuracy **81,5% → 86,7%** và giảm hallucination **18,7% → 9,3%**.
+- **Hạn chế được chính tác giả ghi nhận:** Điểm tự tin nội tại + khớp ngữ nghĩa vẫn **bỏ sót các mâu thuẫn logic tinh vi** (cần entailment/condition verifier chặt hơn); hành vi trước **câu hỏi mơ hồ/đa mục đích** chưa được kiểm thử sâu; không có bộ lọc hiệu lực thời gian 2025–2026 hay phân rã điều kiện/ngoại lệ bắt buộc.
 
 ---
 
-### 1.4. [P04] Thi Vuong Pham et al. (Scientific Journal of Computer Science, Mar 2026) *(Mới phát hiện trong `P1.1`)*
-- **Tiêu đề:** *A Self-Reflection Mechanism for Reducing Hallucination in Vietnamese Legal Question Answering Systems*
-- **Tác giả:** Thi Vuong Pham, Nguyet Minh Phan, Bao Quynh Cao, Cong Phuc Truong, Thanh Duy Nguyen, Minh Vy Tien, Ngoc Son Nguyen (Trường Đại học Sài Gòn — công trình nối tiếp trực tiếp từ **P03**)
-- **Nguồn chính thức:** *Scientific Journal of Computer Science*, Vol. 2, No. 1, tr. 72–80, 03/2026 | DOI: https://doi.org/10.64539/sjcs.v2i1.2026.380
-- **Phương pháp & Thực nghiệm:**
-  - Tập trung trực tiếp vào **Luật Lao động Việt Nam** với đồ thị tri thức gồm **18 văn bản pháp luật, 489 khái niệm pháp lý, 1.876 quan hệ, 3.245 bộ ba (triplets)** và **200 câu hỏi kiểm thử**.
-  - Bổ sung cơ chế **Self-Reflection** (vòng lặp *generate–evaluate–refine*, trung bình **1,8 vòng/câu**) đánh giá bản nháp bằng điểm lai giữa mức độ khớp ngữ cảnh ngữ nghĩa ($\alpha = 0.4$) và độ tự tin chuẩn hóa sigmoid của mô hình ($\beta = 0.6$).
-  - Kết quả: nâng độ chính xác Luật Lao động từ **81,5% lên 86,7%** và giảm tỷ lệ ảo giác (hallucination) từ **18,7% xuống 9,3%**.
-- **Hạn chế được chính tác giả ghi nhận & Khoảng trống so với CT-LegalRAG:**
-  - **Chính tác giả thừa nhận trong bài báo:**
-    1. Điểm tự tin nội tại + khớp ngữ nghĩa vẫn có thể **bỏ sót các mâu thuẫn logic tinh vi** → cần cơ chế kiểm chứng suy luận (entailment/condition verifier) chặt chẽ hơn.
-    2. Hành vi của hệ thống trước **câu hỏi mơ hồ, đa mục đích hoặc đối nghịch (ambiguous/multi-intent)** chưa được kiểm thử sâu.
-    3. Vòng lặp tạo thêm độ trễ (~1,8 lần).
-  - **Khác biệt bản chất với CT-LegalRAG:** P04 đánh giá chất lượng câu trả lời ở mức tổng thể (coarse-grained self-reflection) trên tập văn bản tĩnh, **không** có:
-    - Bộ lọc hiệu lực theo thời gian (`event_date`) cho các mốc sửa đổi 2025–2026 (Luật Việc làm 38/2013 vs 74/2025, NĐ 337/2025, VBHN 18/2026).
-    - Cơ chế **phân rã điều kiện bắt buộc & ngoại lệ cấm** (Graph-guided Decomposition) để đảm bảo không bỏ sót Điều 37 hay thời hạn báo trước.
-    - **Condition–Evidence Matrix** và **Consistency Guard** xác định để tự động từ chối kết luận vội khi người dùng cung cấp thiếu dữ kiện (`MISSING_INFO`).
+## 2. Tổng hợp Theo 4 Trụ cột Nghiên cứu (37 bài báo)
+
+### 2.1. Trụ cột A: Legal RAG, Truy xuất Pháp lý & Benchmark Luật Việt Nam (`P05`–`P14`, `P20`)
+- **Xu hướng nghiên cứu:**
+  - *Bằng chứng thực nghiệm về giới hạn của RAG pháp lý thuần túy:* Magesh et al. (`P10`, JELS 2025) kiểm toán các công cụ RAG thương mại hàng đầu (Lexis+ AI, Westlaw AI) và phát hiện tỷ lệ ảo giác vẫn ở mức **17%–33%**, chứng minh chỉ dùng RAG cơ bản không đủ an toàn cho lĩnh vực pháp luật. Pipitone & Alami (`P09`, LegalBench-RAG 2024) chỉ ra nút thắt lớn nằm ở độ chính xác truy xuất cấp đoạn trích (snippet-level retrieval).
+  - *Hệ sinh thái truy xuất & QA pháp luật Việt Nam (2023–2026):* Chuỗi cuộc thi **ALQAC 2023–2025** (`P12`–`P14`) thúc đẩy bài toán truy xuất điều luật và hỏi đáp (mở rộng sang câu hỏi tình huống từ ALQAC 2024). Các kỹ thuật kết hợp hybrid retrieval + Reciprocal Rank Fusion (RRF) + cross-encoder reranking (`P08`) và embedding đa ngôn ngữ độ dài 8.192 token như **BGE-M3** (`P11`) cùng mô hình nhỏ đa ngôn ngữ có hybrid thinking như **Qwen3** (`P20`) trở thành chuẩn nền tảng. Gần đây, các bộ benchmark quy mô lớn cho luật Việt Nam xuất hiện dồn dập: **VLegal-Bench** (`P06`, 10.450 mẫu theo thang Bloom), **ViLegalNLI** (`P07`, 42.012 cặp suy luận điều kiện/phủ định), và **ViLegalExpert** (`P05`, >172.000 câu hỏi tư vấn thực tế ở 34 lĩnh vực).
+- **Khoảng trống chung của Trụ cột A:** Hầu hết benchmark và hệ RAG luật VN vận hành trên **snapshot luật tĩnh**, đánh giá độ chính xác tổng quát hoặc truy xuất văn bản đơn lẻ, **chưa có bộ đánh giá chuyên sâu cho Chấm dứt HĐLĐ kèm checklist điều kiện bắt buộc, ngoại lệ cấm và mốc hiệu lực chuyển giao 2025–2026**.
+
+### 2.2. Trụ cột B: Legal Knowledge Graph & GraphRAG (`P02`, `P03`, `P15`–`P19`)
+- **Xu hướng nghiên cứu:**
+  - *GraphRAG tổng quát:* Microsoft GraphRAG (`P16`) dùng phân cụm cộng đồng Leiden và tóm tắt phân cấp cho câu hỏi tổng quan; LightRAG (`P17`) tối ưu chi phí truy xuất hai tầng (entity + theme); HippoRAG 2 (`P18`) kết hợp dense retrieval với Personalized PageRank trên đồ thị hai loại nút để không bị tụt điểm trên câu hỏi sự kiện đơn giản; G-Retriever (`P19`) giải bài toán tối ưu cây Steiner (PCST) chọn tiểu đồ thị.
+  - *Chuyên biệt hóa cho đồ thị pháp luật:* Trong miền luật, trích xuất thực thể mở (open-IE) của GraphRAG tổng quát làm mất cấu trúc phân cấp bắt buộc của văn bản quy phạm pháp luật. Do đó, các công trình mới chuyển sang **Ontology-driven & Hierarchical Legal KG**: Pham et al. (`P03`, DS Journal 2026 & `P15`, Informatica 2026) mô hình hóa trực tiếp cây `Document → Chapter → Section → Article → Clause → Point` cùng tham chiếu chéo cho luật VN; Chen et al. (`P02`, ACL 2026) chứng minh bỏ cấu trúc phân cấp làm giảm ~7,2% hiệu năng suy luận.
+- **Khoảng trống chung của Trụ cột B:** Các đồ thị luật VN hiện có (`P03`, `P15`) và đa tác tử (`P02`) đều là **đồ thị tĩnh** (chưa lưu song song các phiên bản sửa đổi kèm `[effective_from, effective_to]` trên nút/cạnh) và chủ yếu mô hình hóa quan hệ dẫn chiếu (`REFERENCES`), **chưa tích hợp tường minh tầng sự kiện – điều kiện bắt buộc (`REQUIRES_CONDITION`) và ngoại lệ cấm (`EXCEPTION_OF`)** phục vụ kiểm chứng câu trả lời.
+
+### 2.3. Trụ cột C: Temporal IR, Temporal GraphRAG & Hiệu lực Pháp luật theo Thời gian (`P21`–`P29`)
+- **Xu hướng nghiên cứu:**
+  - *Temporal RAG & Temporal GraphRAG tổng quát (2024–2026):* MRAG (`P28`, 2024) phân rã câu hỏi nhạy cảm thời gian kết hợp xếp hạng lai ngữ nghĩa–thời gian; ChronoRAG (`P27`, 2025) sắp xếp lại đoạn văn theo trật tự thời gian; Zep (`P23`, 2025) dùng đồ thị lưỡng thời gian (bi-temporal KG) giữ lại lịch sử cạnh cũ thay vì ghi đè; TG-RAG (`P24`), T-GRAG (`P25`), STAR-RAG (`P26`) và IA-RAG (`P29`, 2026 — dùng đại số khoảng Allen) giải quyết xung đột tri thức biến đổi theo thời gian trên đồ thị.
+  - *Bước tiến mới nhất trong Temporal Legal Graph RAG:* Hai công trình liên tiếp của Hudson de Martim — **SAT-Graph RAG** (`P21`, 04/2025) và **Deterministic Legal Agents** (`P22`, 10/2025) — chỉ ra RAG phẳng "mù về thời gian và cấu trúc bộ phận" (*diachronically and mereologically blind*), nên đề xuất ontology lấy cảm hứng từ LRMoo/FRBRoo tách biệt *Legal Work*, *Component Temporal Version (CTV)* và *Legislative Action* để tái dựng chính xác điều luật tại một ngày $t$ trên luật liên bang Brazil.
+- **Khoảng trống chung của Trụ cột C:** Các phương pháp Temporal GraphRAG tổng quát (`P23`–`P29`) không có ngữ nghĩa văn bản luật (sửa đổi/thay thế/hướng dẫn thi hành). Ngược lại, **SAT-Graph RAG (`P21`) & Deterministic Legal Agents (`P22`)** giải quyết xuất sắc việc *tái dựng đúng nguyên văn luật tại ngày $t$* trên luật Brazil, nhưng **chưa giải quyết bài toán phân tích tình huống thực tế của người lao động/doanh nghiệp** (phân rã điều kiện bắt buộc, phát hiện ngoại lệ cấm như Điều 37, hay xử lý thông tin người dùng cung cấp còn thiếu).
+
+### 2.4. Trụ cột D: Suy luận Điều kiện – Ngoại lệ, Kiểm chứng & Từ chối Phán bừa (`P01`, `P04`, `P30`–`P37`)
+- **Xu hướng nghiên cứu:**
+  - *Suy luận luật thành văn có điều kiện & ngoại lệ:* SARA (`P30`, 2020) và LegalBench (`P32`, 2023) cho thấy LLM yếu nhất ở bước áp dụng quy phạm (rule application) khi có nhiều điều kiện số học và ngoại lệ. **ConditionalQA** (`P31`, TACL 2022) đặt nền móng cho bài toán câu trả lời có điều kiện (liệt kê các điều kiện chưa được thỏa mãn trong kịch bản người dùng) và chỉ ra F1 có điều kiện tụt rất xa so với QA thông thường.
+  - *Cơ chế kiểm chứng & truy xuất sửa lỗi:* Self-RAG (`P33`, ICLR 2024) và CRAG (`P34`, 2024) mở ra xu hướng tự đánh giá độ phù hợp bằng chứng và kích hoạt truy xuất bổ sung (*corrective retrieval*) trước khi sinh. Tuy nhiên, trong miền Luật Lao động VN, cả claim-verifier của `P01` (NLLP 2026) lẫn self-reflection của `P04` (SJCS 2026) đều chỉ kiểm tra bám sát trích dẫn/ngữ cảnh chung, vẫn bỏ sót điều kiện bắt buộc và mâu thuẫn logic tinh vi.
+  - *Hạn chế của thước đo RAG chuẩn & vấn đề thiếu dữ kiện:* RAGAS (`P35`, EACL 2024) đánh giá Faithfulness/Relevance chung nhưng không phát hiện được thiếu điều kiện pháp lý bắt buộc hay sai mốc hiệu lực. Đặc biệt, khảo sát của Wen et al. (`P36`, TACL 2025) và thực nghiệm quy mô lớn **AbstentionBench** (`P37`, 06/2025) chứng minh **ngay cả các mô hình reasoning hiện đại vẫn thường xuyên thất bại trong việc từ chối phán quyết khi gặp câu hỏi thiếu dữ kiện hoặc lỗi thời**.
+- **Khoảng trống chung của Trụ cột D:** Thiếu một cơ chế kết hợp **phân rã điều kiện–ngoại lệ có hướng dẫn từ đồ thị (C1)**, **truy xuất sửa lỗi theo từng điều kiện thiếu bằng chứng (lấy cảm hứng từ CRAG)**, và **Consistency Guard xác định** trên ma trận `SATISFIED / VIOLATED / MISSING_INFO` để khắc phục điểm yếu abstention của LLM nhỏ (`Qwen3-4B`).
 
 ---
 
-### 1.5. Tổng kết rút ra sau Chặng 1 (`P1.1`): Vì sao CT-LegalRAG vẫn có chỗ đứng khoa học sắc nét?
+## 3. Kết luận Tổng quan: Điểm Giao Nghiên cứu (Research Sweet Spot)
 
-Khi đặt cả 4 bài báo 2026 cạnh nhau, bức tranh trở nên cực kỳ rõ ràng:
-- **P03** đã giải quyết bước dựng KG phân cấp cho luật VN (85,7%).
-- **P04** đã giải quyết bước giảm hallucination tổng thể trên Luật Lao động VN bằng Self-Reflection (86,7%), nhưng thừa nhận vẫn lọt lỗi logic tinh vi và câu hỏi mơ hồ.
-- **P01** (NLLP 2026) chứng minh ngay cả khi có claim-level citation verifier cho Luật Lao động VN, **tính đầy đủ về quy trình & điều kiện bắt buộc vẫn còn yếu** dưới mắt chuyên gia.
-- **P02** (ACL 2026) chứng minh đồ thị phân cấp + kiểm toán bằng chứng hiệu quả cho suy luận pháp lý, nhưng chỉ làm trên đồ thị tĩnh của luật hình sự Trung Quốc với chi phí multi-agent cao.
+Tổng hợp 37 bài báo cho thấy các công trình trước mới giải quyết rời rạc từng mảnh ghép:
+- **Trụ cột A & B (`P03`, `P05`, `P15`)**: Cấu trúc văn bản luật Việt Nam + KG tĩnh.
+- **Trụ cột C (`P21`, `P22`, `P24`, `P25`)**: Đồ thị có hiệu lực thời gian nhưng chưa làm phân rã điều kiện/ngoại lệ tình huống Luật Lao động VN.
+- **Trụ cột D (`P01`, `P04`, `P31`, `P34`, `P37`)**: Kiểm chứng trích dẫn/ảo giác chung hoặc chỉ ra lỗ hổng điều kiện & abstention nhưng chưa tích hợp vào Temporal Legal GraphRAG.
 
-$\implies$ **Điểm giao chưa ai giải quyết đồng thời (Sweet Spot của CT-LegalRAG):**
-> **Kết hợp (1) Truy xuất đồ thị có nhận thức hiệu lực thời gian (`event_date` mốc 2025–2026) + (2) Phân rã điều kiện bắt buộc & ngoại lệ cấm có hướng dẫn đồ thị + (3) Kiểm chứng ma trận Điều kiện–Bằng chứng & Consistency Guard (kể cả khi thiếu dữ kiện) cho bài toán Chấm dứt HĐLĐ Việt Nam trên mô hình gọn nhẹ `Qwen3-4B`.**
-
----
-
-## 2. Khảo sát theo 4 Trụ cột Nghiên cứu (Thực hiện tiếp ở Chặng 2: `P1.2`–`P1.3`)
-
-### Trụ cột A: Legal RAG & Vietnamese Legal QA (Mục tiêu: 10–12 bài)
-- [ ] Tổng hợp chuỗi cuộc thi & bài báo ALQAC (2021–2026) về truy xuất và hỏi đáp pháp luật Việt Nam.
-- [ ] Tổng hợp các công trình Legal RAG mới (2024–2026) đánh giá hallucination và citation grounding (LegalBench-RAG, ...).
-- *Tóm tắt xu hướng & hạn chế chung:* `TODO (P1.4)`
-
-### Trụ cột B: Legal Knowledge Graph & GraphRAG (Mục tiêu: 8–12 bài)
-- [x] Đã phân tích sâu **P02 (LegalGraphRAG, ACL 2026)** và **P03 (Pham & Phan, DS Journal 2026)**.
-- [ ] Bổ sung 6–10 bài về Ontology pháp luật (ELI, Akoma Ntoso), HippoRAG2 / LightRAG / G-retriever trong miền luật.
-- *Tóm tắt xu hướng & hạn chế chung:* `TODO (P1.4)`
-
-### Trụ cột C: Temporal Information Retrieval & Temporal Legal Reasoning (Mục tiêu: 8–12 bài)
-- [ ] Phân biệt các dạng bài toán thời gian: *Point-in-time validity* (tại ngày $t$), *Temporal comparison* (trước vs sau sửa đổi), *Implicit temporal reasoning*.
-- [ ] Tổng hợp 8–12 bài về Temporal RAG, Temporal KGQA, và quản lý phiên bản/sửa đổi văn bản pháp luật.
-- *Tóm tắt xu hướng & hạn chế chung:* `TODO (P1.4)`
-
-### Trụ cột D: Condition-aware Statutory Reasoning & Evidence Verification (Mục tiêu: 8–12 bài)
-- [x] Đã phân tích sâu **P01 (Nguyen et al., NLLP 2026)** và **P04 (Pham et al., SJCS Mar 2026)**.
-- [ ] Bổ sung 6–10 bài về Statutory Reasoning có điều kiện & ngoại lệ (SARA, ConditionalQA, LegalBench), Self-RAG, Corrective RAG (CRAG), và xử lý câu hỏi thiếu dữ kiện (underspecified QA).
-- *Tóm tắt xu hướng & hạn chế chung:* `TODO (P1.4)`
+**CT-LegalRAG** được thiết kế đúng tại giao điểm của cả 4 trụ cột này — vừa kế thừa cấu trúc văn bản luật VN (`P03`, `P15`), mô hình hóa phiên bản thời gian (`P21`), vòng truy xuất sửa lỗi (`P34`), vừa tạo ra đóng góp trọng tâm mới ở **phân rã điều kiện–ngoại lệ có hướng dẫn đồ thị (`C1`)** và **kiểm chứng ma trận Điều kiện–Bằng chứng kèm Consistency Guard (`C3`)** cùng bộ benchmark Chấm dứt HĐLĐ mốc 2026 (`C4`).
