@@ -72,14 +72,12 @@ Khởi tạo đầy đủ công cụ, kiểm tra kết nối cơ sở dữ liệ
 Đọc sâu 30–50 bài báo, đặc biệt kiểm chứng 3 công trình năm 2026 sát đề tài nhất, lập Research Gap Matrix có bằng chứng và chốt chính xác 3–4 Research Questions.
 
 ### Các bước chi tiết
-- [ ] **P1.1 — Đọc kỹ 3 bài báo "mỏ neo" (Anchor Papers) năm 2026**
-  1. *Nguyen Minh Chi et al. (NLLP 2026 @ EMNLP 2026)* — **Cross-Lingual Legal QA for Vietnamese Labour Law: Retrieval, Translation, and Verifier-Guided Correction** (231 câu QA, 75 câu suy luận khó).
-     - Ghi rõ: Bộ dữ liệu của họ có công khai không? Verifier của họ sửa được gì và thất bại ở đâu (đặc biệt: tính đầy đủ quy trình & điều kiện bắt buộc)?
-  2. *Zerui Chen et al. (ACL 2026)* — **LegalGraphRAG: Multi-Agent Graph Retrieval-Augmented Generation for Reliable Legal Reasoning**.
-     - Ghi rõ: Đồ thị pháp lý phân cấp & 3 agent (Researcher, Auditor, Adjudicator) hoạt động ra sao? Họ có xử lý hiệu lực văn bản theo thời gian (`event_date`) và ngoại lệ có điều kiện của luật lao động VN không?
-  3. *Vuong T. Pham & Minh Phan (DS Journal, Jan 2026)* — **Integrating Knowledge Graph with Retrieval-Augmented Generation for Vietnamese Legal Question Answering** (85.7% accuracy).
-     - Ghi rõ: Ontology của họ gồm những loại nút/cạnh nào? Câu hỏi benchmark của họ thiên về tra cứu đơn điều khoản hay tình huống đa điều kiện/ngoại lệ/thời gian?
-  - *Deliverable:* Tóm tắt chi tiết 3 bài trong `docs/02_literature_review.md` và điền đầy đủ thông tin vào `docs/literature/papers_tracker.csv`.
+- [x] **P1.1 — Đọc kỹ 3+1 bài báo "mỏ neo" (Anchor Papers) năm 2026** *(Đã hoàn thành — phát hiện thêm bài P04 ĐH Sài Gòn 03/2026)*
+  1. *Nguyen Minh Chi et al. (NLLP 2026 @ EMNLP 2026)* — **Cross-Lingual Legal QA for Vietnamese Labour Law: Retrieval, Translation, and Verifier-Guided Correction** (`2026.nllp-1.21` / `arXiv:2609.27376`, 231 câu QA, 75 câu suy luận khó).
+  2. *Zerui Chen et al. (ACL 2026 Main)* — **LegalGraphRAG: Multi-Agent Graph Retrieval-Augmented Generation for Reliable Legal Reasoning** (`2026.acl-long.1738`, CAIL2018/CMDL, Qwen3-8B, BGE-M3).
+  3. *Vuong T. Pham & Minh Phan (DS Journal, Jan 2026)* — **Integrating Knowledge Graph with Retrieval-Augmented Generation for Vietnamese Legal Question Answering** (DOI `10.59232/DST-V5I1P101`, 85.7% accuracy).
+  4. *Thi Vuong Pham et al. (SJCS, Mar 2026)* — **A Self-Reflection Mechanism for Reducing Hallucination in Vietnamese Legal Question Answering Systems** (DOI `10.64539/sjcs.v2i1.2026.380`, 200 câu Luật Lao động VN, 81.5%→86.7%, hallucination 18.7%→9.3%).
+  - *Deliverable:* Tóm tắt chi tiết 4 bài trong `docs/02_literature_review.md`, bảng so sánh `docs/03_research_gap_matrix.md`, `docs/literature/papers_tracker.csv` và `references.bib`.
 
 - [ ] **P1.2 — Tìm kiếm và thu thập 30–50 bài báo theo 4 trụ cột**
   - Tìm trên ACL Anthology, Google Scholar, Semantic Scholar, arXiv, NLLP Workshop (2022–2026), ICAIL, JURIX:
