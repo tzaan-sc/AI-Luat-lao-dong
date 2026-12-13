@@ -275,6 +275,7 @@ def _clean_doc_specific_ocr(doc_code: str, raw_text: str) -> str:
             ("Điều 3. Giải thích từ ngữ nong 0h nữ HẦ", "Điều 3. Giải thích từ ngữ"),
             ("` ñ Ñ : ` 4 Ì - rà Ì\n", ""),
             ("LẠ ——_m\n", ""),
+            ("điện tử và“ - - hợp đồng", "điện tử và hợp đồng"),
             ("is * “2. Hợp đồng lao động", "2. Hợp đồng lao động"),
             ("e 3. Thông tin,-dữ liệu", "3. Thông tin, dữ liệu"),
             (
@@ -475,6 +476,13 @@ def _parse_clauses_and_points(body_lines: list[str]) -> list[dict[str, Any]]:
     last_clause_int = 0
     in_quote = False
 
+    def _opens_quote(line: str) -> bool:
+        return bool(
+            line.count("“") > line.count("”")
+            and re.search(r"“(?:Điều\s+\d+|\d+[a-z]?\.|[a-zđ]\)|[A-ZÀ-Ỹ])", line)
+            and not re.search(r"“\s*[-–—_\.]{1,4}", line)
+        )
+
     for ln in body_lines:
         # Theo dõi trạng thái đang ở trong trích dẫn sửa đổi luật khác (“...”)
         if not in_quote:
@@ -508,7 +516,7 @@ def _parse_clauses_and_points(body_lines: list[str]) -> list[dict[str, Any]]:
                     current_point = None
                     last_clause_int = cl_int
                     # Cập nhật quote state sau khi tiêu thụ dòng này
-                    in_quote = (ln.count("“") > ln.count("”"))
+                    in_quote = _opens_quote(ln)
                     continue
 
             pm = point_re.match(ln)
@@ -535,7 +543,7 @@ def _parse_clauses_and_points(body_lines: list[str]) -> list[dict[str, Any]]:
                     current_clause["points"].append(current_point)
                     seen_points.add(pt_lbl)
                     current_clause["lines"].append(ln)
-                    in_quote = (ln.count("“") > ln.count("”"))
+                    in_quote = _opens_quote(ln)
                     continue
 
         if current_point is not None:
@@ -543,12 +551,9 @@ def _parse_clauses_and_points(body_lines: list[str]) -> list[dict[str, Any]]:
         if current_clause is not None:
             current_clause["lines"].append(ln)
 
-        # Cập nhật trạng thái đóng/mở trích dẫn ngoặc kép tiếng Việt
-        opens = ln.count("“")
-        closes = ln.count("”")
-        if opens > closes:
+        if _opens_quote(ln):
             in_quote = True
-        elif closes > opens:
+        elif ln.count("”") > ln.count("“"):
             in_quote = False
 
     return clauses
