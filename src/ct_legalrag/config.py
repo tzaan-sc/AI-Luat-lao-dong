@@ -49,10 +49,12 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     llm_timeout_seconds: int = 120
 
-    # Embedding & Reranker
+    # Embedding & Reranker (trỏ tới Kaggle GPU server để máy local không cần GPU CUDA)
     embedding_model: str = "BAAI/bge-m3"
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     embedding_device: str = "cpu"
+    embedder_base_url: str = ""  # Để trống -> tự dùng LLM_BASE_URL (khi dùng Kaggle unified gateway)
+    reranker_base_url: str = ""  # Để trống -> tự dùng LLM_BASE_URL (khi dùng Kaggle unified gateway)
 
 
 def load_experiment_config(path: Path | None = None) -> dict[str, Any]:

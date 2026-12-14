@@ -53,3 +53,7 @@ Thumbs.db
 *.log
 
 notebooks/api-token.png
+data/processed/embeddings_*.json
+results/*.jsonl
+results/*_smoke_*
+results/mock_*
