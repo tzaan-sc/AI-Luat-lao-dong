@@ -55,5 +55,6 @@ Thumbs.db
 notebooks/api-token.png
 data/processed/embeddings_*.json
 results/*.jsonl
+results/kaggle_*/
 results/*_smoke_*
 results/mock_*
