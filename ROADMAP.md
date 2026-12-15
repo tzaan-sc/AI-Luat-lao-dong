@@ -236,7 +236,7 @@ Xây dựng bộ đo tự động thống nhất (có MLflow tracking) và tri�
 Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đóng góp cốt lõi **C1 (Condition Decomposition)** và **C3 (Condition & Exception Verification)** cùng hỗ trợ mạnh từ **C2 (Hybrid Temporal Graph Retrieval)**.
 
 ### Các bước chi tiết
-- [ ] **P4.1 — Module 1: Query Understanding (`src/ct_legalrag/reasoning/query_understanding.py`)**
+- [x] **P4.1 — Module 1: Query Understanding (`src/ct_legalrag/reasoning/query_understanding.py`)**
   - Dùng Qwen3-4B (Structured Output JSON + Pydantic validation) trích xuất từ câu hỏi tự nhiên:
     - `actor_role`: `employee` | `employer` | `both`
     - `legal_event`: loại sự kiện (VD: `employer_unilateral_termination`, `employee_unilateral_termination`, `disciplinary_dismissal`, `probation_termination`, `contract_expiration`, `severance_allowance`, `unemployment_benefit`, `electronic_contract_termination`, `temporal_comparison`)
@@ -245,7 +245,7 @@ Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đ�
   - Viết unit tests trên tập `dev` để đạt độ chính xác trích xuất `event_date` và `legal_event` > 95%.
   - *Deliverable:* Module Query Understanding + báo cáo độ chính xác trích xuất trên `dev`.
 
-- [ ] **P4.2 — Module 2: Legal Condition Extraction & Decomposition — Đóng góp C1 (`src/ct_legalrag/reasoning/condition_extractor.py`)**
+- [x] **P4.2 — Module 2: Legal Condition Extraction & Decomposition — Đóng góp C1 (`src/ct_legalrag/reasoning/condition_extractor.py`)**
   - Từ kết quả Module 1 + khung tri thức điều kiện trong Legal Graph (hoặc legal rule schema của nhóm sự kiện), phân rã bài toán thành:
     1. **Danh sách điều kiện bắt buộc cần kiểm tra** (`required_conditions`, VD: C1-Căn cứ hợp pháp, C2-Thời hạn báo trước, C3-Thủ tục/hình thức thông báo, C4-Nghĩa vụ thanh toán/trợ cấp).
     2. **Danh sách ngoại lệ / nhóm bảo vệ cần rà soát** (`potential_exceptions`, VD: E1-Mang thai/nghỉ thai sản/nuôi con <12 tháng, E2-Đang điều trị ốm đau/TNLĐ, E3-Đang nghỉ hằng năm, E4-Cán bộ công đoàn, E5-Trường hợp miễn báo trước).
@@ -255,7 +255,7 @@ Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đ�
     - *Graph-guided Decomposition* (truy vấn các nút `Condition` / `Exception` gắn với `legal_event` trong Neo4j rồi kết hợp LLM tinh chỉnh theo ngữ cảnh cụ thể). *(Hướng Graph-guided thường giúp model nhỏ như Qwen3-4B ổn định hơn rất nhiều!)*
   - *Deliverable:* Module Condition Extractor + so sánh 2 chiến lược trên tập `dev`.
 
-- [ ] **P4.3 — Module 3: Hybrid Temporal Graph Retrieval — Đóng góp C2 (`src/ct_legalrag/retrieval/ct_retriever.py`)**
+- [x] **P4.3 — Module 3: Hybrid Temporal Graph Retrieval — Đóng góp C2 (`src/ct_legalrag/retrieval/ct_retriever.py`)**
   - Với câu hỏi chính và từng sub-query điều kiện/ngoại lệ:
     1. Chạy **Hybrid Search** (Qdrant BGE-M3 + BM25 Underthesea) có gắn **Temporal Filter** tại `event_date` (nếu câu hỏi so sánh 2 mốc `t1`, `t2`, chạy song song 2 lát cắt thời gian!).
     2. Hợp nhất kết quả bằng RRF + **BGE Reranker**.
@@ -263,7 +263,7 @@ Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đ�
     4. Gắn nhãn mỗi đoạn bằng chứng theo điều kiện/ngoại lệ mà nó phục vụ (`condition_id -> evidence_chunks`).
   - *Deliverable:* Module Hybrid Temporal Graph Retriever + đánh giá `Recall@K` và `Temporal Accuracy` trên `dev`.
 
-- [ ] **P4.4 — Module 4: Condition & Exception Verification — Đóng góp C3 (`src/ct_legalrag/reasoning/verifier.py`)**
+- [x] **P4.4 — Module 4: Condition & Exception Verification — Đóng góp C3 (`src/ct_legalrag/reasoning/verifier.py`)**
   - Xây dựng **Condition-Evidence Matrix**: với từng điều kiện bắt buộc và từng ngoại lệ, dùng Qwen3-4B đối chiếu `extracted_facts` với `evidence_chunks` có hiệu lực tại `event_date`, xuất trạng thái có cấu trúc:
     - `SATISFIED` (đủ dữ kiện và thỏa mãn luật)
     - `VIOLATED` (vi phạm quy định luật)
@@ -274,7 +274,7 @@ Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đ�
   - **Kiểm tra nhất quán (Consistency Guard):** Nếu có bất kỳ ngoại lệ cấm nào ở trạng thái `VIOLATED` (VD: sa thải lao động nữ đang mang thai), hệ thống bắt buộc gắn cờ kết luận là **trái pháp luật** dù các điều kiện khác thỏa mãn; nếu còn điều kiện cốt lõi là `MISSING_INFO`, hệ thống bắt buộc chuyển sang kết luận **có điều kiện / cần bổ sung thông tin**.
   - *Deliverable:* Module Verifier + Corrective Loop + Unit tests cho các ca biên (edge cases).
 
-- [ ] **P4.5 — Module 5: Structured Verified Answer Generation (`src/ct_legalrag/generation/answer_generator.py`)**
+- [x] **P4.5 — Module 5: Structured Verified Answer Generation (`src/ct_legalrag/generation/answer_generator.py`)**
   - Nhận đầu vào là **Condition-Evidence Matrix** đã kiểm chứng (không phải raw chunks lộn xộn) để Qwen3-4B tổng hợp câu trả lời tiếng Việt rõ ràng, mạch lạc theo 5 phần:
     1. **Kết luận pháp lý** (rõ ràng: Đúng luật / Trái luật / Phụ thuộc điều kiện cần làm rõ).
     2. **Mốc thời gian & Văn bản áp dụng** (ghi rõ văn bản có hiệu lực tại ngày xảy ra sự việc).
@@ -284,7 +284,7 @@ Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đ�
   - Thêm bước hậu kiểm Citation Post-check: đối chiếu mọi số hiệu Điều/Khoản xuất hiện trong văn bản sinh ra với tập `evidence_chunks` để loại bỏ citation hallucination.
   - *Deliverable:* Pipeline đầy đủ **CT-LegalRAG (M5)** chạy được end-to-end.
 
-- [ ] **P4.6 — Tinh chỉnh trên tập Dev**
+- [x] **P4.6 — Tinh chỉnh trên tập Dev**
   - Tối ưu prompt (nhất là cho mô hình kích thước 4B như Qwen3-4B: giữ prompt ngắn gọn, tách bước nhỏ, dùng JSON schema rõ ràng, ít nhiễu), chọn `top_k`, số hop đồ thị, tham số RRF trên tập `dev`.
   - *Deliverable:* Cấu hình chốt trong `configs/experiment.yaml` (freeze toàn bộ code & prompt trước khi mở tập Test!).
 
