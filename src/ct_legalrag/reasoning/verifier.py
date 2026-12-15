@@ -181,6 +181,64 @@ Trả về DUY NHẤT 1 JSON hợp lệ:
 }"""
 
 
+SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE = """Bạn là Hệ thống Suy Luận & Kiểm Chứng Pháp Luật Lao Động Việt Nam (CT-LegalRAG — Module 4 & 5).
+Nhiệm vụ: Đối chiếu NGHIÊM NGẶT tình huống với DANH SÁCH ĐIỀU KIỆN BẮT BUỘC, NGOẠI LỆ ẨN và BẰNG CHỨNG PHÁP LUẬT đã truy xuất, sau đó tổng hợp câu trả lời chuẩn xác bằng tiếng Việt.
+
+NGUYÊN TẮC BẮT BUỘC:
+1. KHÔNG ĐOÁN LIỀU TRÊN TÌNH HUỐNG THIẾU DỮ KIỆN: Nếu người dùng chưa nêu rõ 1 dữ kiện bắt buộc quyết định tính hợp pháp (ví dụ: chưa rõ loại HĐLĐ để xác định hạn báo trước 45/30/3 ngày; chưa rõ công ty có lý do luật định hay không; chưa rõ đã đóng đủ 12 tháng BHTN / còn trong hạn 3 tháng nộp hồ sơ hay chưa; chưa rõ tình trạng bảo vệ đặc biệt hoặc quy trình họp kỷ luật) -> PHẢI gán "MISSING_INFO" cho điều kiện/ngoại lệ tương ứng, chọn `preliminary_verdict: "CONDITIONAL_NEED_INFO"` và liệt kê thông tin cần làm rõ!
+2. ĐÁNH GIÁ ĐỦ MỌI ĐIỀU KIỆN & NGOẠI LỆ: Dùng đúng mã `condition_id` và `exception_id` từ danh sách đầu vào; chỉ lấy `citation` và `cited_unit_ids` từ các `UNIT_ID` có thật trong BẰNG CHỨNG PHÁP LUẬT ĐƯỢC TRUY XUẤT.
+3. PHÂN BIỆT RÕ Ý ĐỊNH CÂU HỎI:
+   - Nếu `Ý định câu hỏi` là `FACTUAL_LOOKUP` hoặc `TEMPORAL_COMPARISON` -> `preliminary_verdict` BẮT BUỘC là `"FACTUAL_EXPLANATION"`.
+   - Nếu `Ý định câu hỏi` là `COMPLIANCE_CHECK` -> chọn `"LEGAL"`, `"ILLEGAL"`, hoặc `"CONDITIONAL_NEED_INFO"`.
+4. CÂU TRẢ LỜI BÁM SÁT NGUYÊN VĂN PHÁP LUẬT: Trong `answer_text`, nêu đầy đủ con số, mốc thời hạn, điều kiện, ngoại lệ và tên văn bản trích thẳng từ bằng chứng (ngắn gọn 5 mục: Kết luận; Mốc hiệu lực; Điều kiện bắt buộc; Ngoại lệ & bảo vệ đặc biệt; Căn cứ pháp lý / thông tin cần bổ sung).
+
+Trả về DUY NHẤT 1 JSON hợp lệ:
+{
+  "preliminary_verdict": "LEGAL | ILLEGAL | CONDITIONAL_NEED_INFO | FACTUAL_EXPLANATION",
+  "cited_unit_ids": ["unit_id_1", "unit_id_2"],
+  "checked_conditions": [
+    {"condition_id": "...", "status": "SATISFIED|VIOLATED|MISSING_INFO|NOT_APPLICABLE", "citation": "unit_id hoặc null", "rationale": "1 câu ngắn"}
+  ],
+  "checked_exceptions": [
+    {"exception_id": "...", "status": "TRIGGERED_VIOLATED|TRIGGERED_WAIVED|MISSING_INFO|NOT_APPLICABLE", "citation": "unit_id hoặc null", "rationale": "1 câu ngắn"}
+  ],
+  "missing_info_questions": ["Câu hỏi cần làm rõ (nếu có)"],
+  "answer_text": "Câu trả lời pháp lý tiếng Việt đầy đủ, rõ ràng, bám sát bằng chứng..."
+}"""
+
+
+def enforce_answer_consistency(
+    draft_answer: str,
+    consistent_verdict: VerdictType,
+    preliminary_verdict: VerdictType,
+    missing_info_questions: list[str],
+    cited_unit_ids: list[str],
+) -> str:
+    """Đảm bảo văn bản `answer_text` nhất quán 100% với kết luận của Consistency Guard (C3)."""
+    text = (draft_answer or "").strip()
+    verdict_banner = {
+        "LEGAL": "Kết luận pháp lý (đã kiểm chứng): ĐÚNG PHÁP LUẬT / ĐỦ ĐIỀU KIỆN theo quy định áp dụng.",
+        "ILLEGAL": "Kết luận pháp lý (đã kiểm chứng): TRÁI PHÁP LUẬT / KHÔNG ĐÁP ỨNG ĐIỀU KIỆN luật định.",
+        "CONDITIONAL_NEED_INFO": "Kết luận pháp lý (đã kiểm chứng): CHƯA ĐỦ DỮ KIỆN ĐỂ KẾT LUẬN DỨT KHOÁT — phụ thuộc các điều kiện cần làm rõ thêm.",
+        "FACTUAL_EXPLANATION": "Giải thích & đối chiếu quy định pháp luật áp dụng:",
+    }[consistent_verdict]
+
+    if not text:
+        parts = [verdict_banner]
+        if missing_info_questions:
+            parts.append("Thông tin cần bổ sung: " + "; ".join(missing_info_questions))
+        if cited_unit_ids:
+            parts.append("Căn cứ pháp lý: " + ", ".join(cited_unit_ids))
+        return "\n".join(parts)
+
+    if consistent_verdict != preliminary_verdict:
+        extra = ""
+        if consistent_verdict == "CONDITIONAL_NEED_INFO" and missing_info_questions:
+            extra = "\nThông tin cần bổ sung để kết luận chính xác: " + "; ".join(missing_info_questions)
+        return f"{verdict_banner}{extra}\n\n{text}"
+    return text
+
+
 class ConditionVerifier:
     """Module 4 (Đóng góp C3): Kiểm chứng điều kiện & ngoại lệ + Corrective Loop + Consistency Guard."""
 
