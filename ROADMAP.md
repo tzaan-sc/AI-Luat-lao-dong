@@ -172,7 +172,7 @@ Xây dựng kho văn bản pháp luật lao động chuẩn xác theo thời gia
     - `test.jsonl` (75% — ~150 câu): **KHÓA KÍN**, chỉ chạy đánh giá ở Phase 3 (Baseline cuối) và Phase 5.
   - *Deliverable:* `data/benchmark/dev.jsonl`, `data/benchmark/test.jsonl`, bảng thống kê phân bố dataset.
 
-- [ ] **✅ GATE 2 — Kiểm tra chất lượng dữ liệu**
+- [x] **✅ GATE 2 — Kiểm tra chất lượng dữ liệu**
   - Chạy script validate schema trên 100% file `legal_units.jsonl`, `legal_relations.jsonl`, `dev.jsonl`, `test.jsonl` không có lỗi.
 
 ---
@@ -183,12 +183,12 @@ Xây dựng kho văn bản pháp luật lao động chuẩn xác theo thời gia
 Xây dựng bộ đo tự động thống nhất (có MLflow tracking) và triển khai 4 mô hình đối chứng M1–M4 công bằng để lấy số liệu gốc so sánh.
 
 ### Các bước chi tiết
-- [ ] **P3.1 — Xây dựng tầng Indexing dùng chung (`src/ct_legalrag/indexing/`)**
+- [x] **P3.1 — Xây dựng tầng Indexing dùng chung (`src/ct_legalrag/indexing/`)**
   - Index toàn bộ `legal_units.jsonl` (kèm payload metadata: `doc_id`, `article_id`, `effective_from`, `effective_to`, `status`) vào **Qdrant** bằng embedding **BGE-M3** (`BAAI/bge-m3`).
   - Xây dựng chỉ mục **BM25** có tiền xử lý tách từ tiếng Việt bằng **Underthesea** (giữ nguyên số hiệu điều luật như `Điều 36`, `145/2020/NĐ-CP`, `74/2025/QH15` bằng custom tokenizer/regex!).
   - *Deliverable:* Collection Qdrant + file chỉ mục BM25 đã sẵn sàng, truy vấn kiểm thử hoạt động tốt.
 
-- [ ] **P3.2 — Xây dựng Evaluation Harness & MLflow Logger (`src/ct_legalrag/evaluation/`)**
+- [x] **P3.2 — Xây dựng Evaluation Harness & MLflow Logger (`src/ct_legalrag/evaluation/`)**
   - Cài đặt 9 chỉ số đo thống nhất cho mọi mô hình:
     1. `Recall@K` (K = 5, 10) — so khớp trên `gold_citations` (mức Điều & Khoản).
     2. `MRR` (Mean Reciprocal Rank).
@@ -202,30 +202,30 @@ Xây dựng bộ đo tự động thống nhất (có MLflow tracking) và tri�
   - Mọi lần chạy tự động log lên **MLflow** (hyperparameters, git commit hash, metrics tổng và metrics theo từng nhóm câu hỏi, file JSON lưu chi tiết từng câu trả lời).
   - *Deliverable:* Pipeline `eval_runner.py` chạy được end-to-end với 1 mock model.
 
-- [ ] **P3.3 — Triển khai & chạy Baseline M1: Naive RAG**
+- [x] **P3.3 — Triển khai & chạy Baseline M1: Naive RAG**
   - Dense retrieval đơn thuần (Qdrant + BGE-M3, top-k = 5) → nhồi trực tiếp vào Qwen3-4B với prompt QA cơ bản. Không lọc thời gian, không rerank, không graph.
   - *Deliverable:* Kết quả M1 trên `dev` và `test` đã log MLflow.
 
-- [ ] **P3.4 — Triển khai & chạy Baseline M2: Hybrid RAG**
+- [x] **P3.4 — Triển khai & chạy Baseline M2: Hybrid RAG**
   - Kết hợp Dense (Qdrant BGE-M3) + Sparse (BM25 Underthesea) bằng Reciprocal Rank Fusion (RRF) → Rerank bằng **BGE-Reranker-v2-m3** (top-20 → top-5) → Qwen3-4B.
   - *Deliverable:* Kết quả M2 trên `dev` và `test` đã log MLflow.
 
-- [ ] **P3.5 — Triển khai & chạy Baseline M3: GraphRAG (Static)**
+- [x] **P3.5 — Triển khai & chạy Baseline M3: GraphRAG (Static)**
   - Từ top-k điều khoản của M2, mở rộng 1–2 hop trên Neo4j theo các quan hệ `REFERENCES`, `GUIDES`, `EXCEPTION_OF` (chưa lọc hiệu lực theo thời gian) → rerank/chọn ngữ cảnh → Qwen3-4B.
   - *Deliverable:* Kết quả M3 trên `dev` và `test` đã log MLflow.
 
-- [ ] **P3.6 — Triển khai & chạy Baseline M4: Temporal RAG**
+- [x] **P3.6 — Triển khai & chạy Baseline M4: Temporal RAG**
   - Trích xuất `event_date` từ câu hỏi (nếu không nêu mặc định là ngày hiện tại của mốc thực nghiệm `2026-12-10`) → áp dụng Temporal Filter (`effective_from <= event_date <= effective_to`) trên Qdrant + Neo4j → Qwen3-4B (chưa có Condition Decomposition & Verification).
   - *Deliverable:* Kết quả M4 trên `dev` và `test` đã log MLflow.
 
-- [ ] **P3.7 — Phân tích lỗi sơ bộ (Preliminary Error Analysis) của M1–M4 trên tập Dev**
+- [x] **P3.7 — Phân tích lỗi sơ bộ (Preliminary Error Analysis) của M1–M4 trên tập Dev**
   - Mở các câu sai của M1–M4 trên tập `dev`, phân loại nguyên nhân lỗi:
     - Trích nhầm luật hết hiệu lực (M1–M3 cao, M4 giảm mạnh).
     - Dẫn đúng Điều chính (VD: Điều 36) nhưng **bỏ sót điều kiện báo trước** hoặc **bỏ sót ngoại lệ cấm chấm dứt (Điều 37)** (kỳ vọng M1–M4 vẫn còn yếu ở đây!).
     - Câu hỏi thiếu dữ kiện nhưng model tự suy đoán bừa.
   - *Deliverable:* Notebook `notebooks/01_baseline_error_analysis.ipynb` làm bằng chứng động lực cho thiết kế M5.
 
-- [ ] **✅ GATE 3 — Hoàn tất Baselines**
+- [x] **✅ GATE 3 — Hoàn tất Baselines**
   - Có bảng so sánh M1–M4 đầy đủ trên MLflow, không thay đổi tập Test hay metric sau bước này.
 
 ---
