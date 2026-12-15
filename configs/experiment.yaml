@@ -34,6 +34,7 @@ retrieval:
   bm25_top_k: 20
   rrf_k: 60
   final_top_k: 8
+  ct_final_top_k: 10
   graph_max_hops: 2
   graph_relation_types:
     - "GUIDES"
@@ -45,6 +46,7 @@ retrieval:
 
 ct_legalrag:
   enable_query_understanding: true
+  use_llm_query_understanding: false
   enable_condition_decomposition: true
   decomposition_strategy: "graph_guided" # "prompt_only" | "graph_guided"
   enable_temporal_filter: true
@@ -53,6 +55,14 @@ ct_legalrag:
   enable_corrective_loop: true
   max_corrective_iterations: 1
   enable_citation_postcheck: true
+
+ablation_variants:
+  - "M5_ct_legalrag"
+  - "M5_wo_decomposition"
+  - "M5_wo_temporal"
+  - "M5_wo_graph"
+  - "M5_wo_verifier"
+  - "M5_wo_corrective_loop"
 
 # Danh mục cấu hình đối chứng (M1–M5)
 systems:
