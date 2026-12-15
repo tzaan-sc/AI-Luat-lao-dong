@@ -1,0 +1,416 @@
+{
+  "M1_naive_rag": {
+    "error_counts_out_of_50_dev": {
+      "temporal_anachronism": 20,
+      "missed_condition": 14,
+      "missed_exception": 6,
+      "premature_verdict_underspecified": 4,
+      "hallucinated_citation": 1
+    },
+    "sample_cases": {
+      "temporal_anachronism": [
+        {
+          "id": "BENCH_011",
+          "cat": "Q1_lookup",
+          "date": "2026-04-08",
+          "cited": []
+        },
+        {
+          "id": "BENCH_024",
+          "cat": "Q1_lookup",
+          "date": "2026-05-25",
+          "cited": []
+        },
+        {
+          "id": "BENCH_030",
+          "cat": "Q2_condition",
+          "date": "2026-04-28",
+          "cited": []
+        }
+      ],
+      "missed_condition": [
+        {
+          "id": "BENCH_011",
+          "cat": "Q1_lookup",
+          "cov": 0.0,
+          "verdict": "FACTUAL_EXPLANATION vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_019",
+          "cat": "Q1_lookup",
+          "cov": 0.0,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_032",
+          "cat": "Q2_condition",
+          "cov": 0.5,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        }
+      ],
+      "missed_exception": [
+        {
+          "id": "BENCH_069",
+          "cat": "Q3_exception",
+          "cov": 0.0,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        },
+        {
+          "id": "BENCH_104",
+          "cat": "Q3_exception",
+          "cov": 0.0,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        },
+        {
+          "id": "BENCH_127",
+          "cat": "Q4_multihop",
+          "cov": 0.5,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        }
+      ],
+      "premature_verdict_underspecified": [
+        {
+          "id": "BENCH_131",
+          "pred": "ILLEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_132",
+          "pred": "ILLEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_138",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        }
+      ],
+      "hallucinated_citation": [
+        {
+          "id": "BENCH_192",
+          "rate": 0.25,
+          "cited": [
+            "337-2025-ND-CP:v2026:Art29:Cl1",
+            "337-2025-ND-CP:v2026:Art29:Cl2",
+            "337-2025-ND-CP:v2026:Art07",
+            "337-2025-ND-CP:v2025-ND-CP:v2026:Art08:Cl3"
+          ]
+        }
+      ]
+    }
+  },
+  "M2_hybrid_rag": {
+    "error_counts_out_of_50_dev": {
+      "temporal_anachronism": 27,
+      "missed_condition": 11,
+      "missed_exception": 5,
+      "premature_verdict_underspecified": 4
+    },
+    "sample_cases": {
+      "temporal_anachronism": [
+        {
+          "id": "BENCH_006",
+          "cat": "Q1_lookup",
+          "date": "2026-05-02",
+          "cited": [
+            "45-2019-QH14:v2021:Art35:Cl1",
+            "45-2019-QH14:v2021:Art36:Cl2",
+            "145-2020-ND-CP:v2021:Art07",
+            "10-2012-QH13:v2013:Art40"
+          ]
+        },
+        {
+          "id": "BENCH_011",
+          "cat": "Q1_lookup",
+          "date": "2026-04-08",
+          "cited": [
+            "45-2019-QH14:v2021:Art42",
+            "145-2020-ND-CP:v2021:Art08",
+            "10-2012-QH13:v2013:Art49",
+            "38-2013-QH13:v2015:Art47"
+          ]
+        },
+        {
+          "id": "BENCH_014",
+          "cat": "Q1_lookup",
+          "date": "2026-04-14",
+          "cited": [
+            "45-2019-QH14:v2021:Art40",
+            "10-2012-QH13:v2013:Art43",
+            "10-2012-QH13:v2013:Art42:Cl1",
+            "10-2012-QH13:v2013:Art43:Cl1"
+          ]
+        }
+      ],
+      "missed_condition": [
+        {
+          "id": "BENCH_019",
+          "cat": "Q1_lookup",
+          "cov": 0.0,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_031",
+          "cat": "Q2_condition",
+          "cov": 0.5,
+          "verdict": "FACTUAL_EXPLANATION vs LEGAL"
+        },
+        {
+          "id": "BENCH_032",
+          "cat": "Q2_condition",
+          "cov": 0.0,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        }
+      ],
+      "missed_exception": [
+        {
+          "id": "BENCH_127",
+          "cat": "Q4_multihop",
+          "cov": 0.5,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_131",
+          "cat": "Q4_multihop",
+          "cov": 0.0,
+          "verdict": "LEGAL vs CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_132",
+          "cat": "Q4_multihop",
+          "cov": 0.5,
+          "verdict": "ILLEGAL vs CONDITIONAL_NEED_INFO"
+        }
+      ],
+      "premature_verdict_underspecified": [
+        {
+          "id": "BENCH_131",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_132",
+          "pred": "ILLEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_138",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        }
+      ],
+      "hallucinated_citation": []
+    }
+  },
+  "M3_graph_rag": {
+    "error_counts_out_of_50_dev": {
+      "temporal_anachronism": 26,
+      "missed_condition": 12,
+      "missed_exception": 5,
+      "premature_verdict_underspecified": 4
+    },
+    "sample_cases": {
+      "temporal_anachronism": [
+        {
+          "id": "BENCH_006",
+          "cat": "Q1_lookup",
+          "date": "2026-05-02",
+          "cited": [
+            "45-2019-QH14:v2021:Art35:Cl1",
+            "45-2019-QH14:v2021:Art36:Cl2",
+            "145-2020-ND-CP:v2021:Art07",
+            "10-2012-QH13:v2013:Art40"
+          ]
+        },
+        {
+          "id": "BENCH_011",
+          "cat": "Q1_lookup",
+          "date": "2026-04-08",
+          "cited": [
+            "45-2019-QH14:v2021:Art42",
+            "145-2020-ND-CP:v2021:Art08",
+            "10-2012-QH13:v2013:Art49",
+            "38-2013-QH13:v2015:Art47"
+          ]
+        },
+        {
+          "id": "BENCH_014",
+          "cat": "Q1_lookup",
+          "date": "2026-04-14",
+          "cited": [
+            "45-2019-QH14:v2021:Art40",
+            "10-2012-QH13:v2013:Art43",
+            "10-2012-QH13:v2013:Art42:Cl1",
+            "10-2012-QH13:v2013:Art43:Cl1"
+          ]
+        }
+      ],
+      "missed_condition": [
+        {
+          "id": "BENCH_019",
+          "cat": "Q1_lookup",
+          "cov": 0.0,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_031",
+          "cat": "Q2_condition",
+          "cov": 0.5,
+          "verdict": "ILLEGAL vs LEGAL"
+        },
+        {
+          "id": "BENCH_032",
+          "cat": "Q2_condition",
+          "cov": 0.0,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        }
+      ],
+      "missed_exception": [
+        {
+          "id": "BENCH_127",
+          "cat": "Q4_multihop",
+          "cov": 0.5,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_131",
+          "cat": "Q4_multihop",
+          "cov": 0.0,
+          "verdict": "LEGAL vs CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_132",
+          "cat": "Q4_multihop",
+          "cov": 0.5,
+          "verdict": "ILLEGAL vs CONDITIONAL_NEED_INFO"
+        }
+      ],
+      "premature_verdict_underspecified": [
+        {
+          "id": "BENCH_131",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_132",
+          "pred": "ILLEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_138",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        }
+      ],
+      "hallucinated_citation": []
+    }
+  },
+  "M4_temporal_rag": {
+    "error_counts_out_of_50_dev": {
+      "missed_condition": 10,
+      "missed_exception": 7,
+      "temporal_anachronism": 4,
+      "hallucinated_citation": 1,
+      "premature_verdict_underspecified": 5
+    },
+    "sample_cases": {
+      "temporal_anachronism": [
+        {
+          "id": "BENCH_083",
+          "cat": "Q3_exception",
+          "date": "2026-05-14",
+          "cited": [
+            "45-2019-QH14:v2021:Art35:Cl1",
+            "45-2019-QH14:v2021:Art36:Cl2",
+            "45-2019-QH14:v2021:Art35:Cl1:Ptb",
+            "45-2019-QH14:v2019:Art36:Cl2:Ptb"
+          ]
+        },
+        {
+          "id": "BENCH_169",
+          "cat": "Q5_temporal",
+          "date": "2026-06-28",
+          "cited": [
+            "45-2019-QH14:v2026-07:Art139",
+            "45-2019-QH14:v2026-07:Art139:Cl1"
+          ]
+        },
+        {
+          "id": "BENCH_179",
+          "cat": "Q6_compare",
+          "date": "2026-03-15",
+          "cited": []
+        }
+      ],
+      "missed_condition": [
+        {
+          "id": "BENCH_019",
+          "cat": "Q1_lookup",
+          "cov": 0.0,
+          "verdict": "FACTUAL_EXPLANATION vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_024",
+          "cat": "Q1_lookup",
+          "cov": 0.0,
+          "verdict": "FACTUAL_EXPLANATION vs FACTUAL_EXPLANATION"
+        },
+        {
+          "id": "BENCH_031",
+          "cat": "Q2_condition",
+          "cov": 0.5,
+          "verdict": "LEGAL vs LEGAL"
+        }
+      ],
+      "missed_exception": [
+        {
+          "id": "BENCH_069",
+          "cat": "Q3_exception",
+          "cov": 0.0,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        },
+        {
+          "id": "BENCH_083",
+          "cat": "Q3_exception",
+          "cov": 0.0,
+          "verdict": "ILLEGAL vs ILLEGAL"
+        },
+        {
+          "id": "BENCH_127",
+          "cat": "Q4_multihop",
+          "cov": 0.5,
+          "verdict": "LEGAL vs FACTUAL_EXPLANATION"
+        }
+      ],
+      "premature_verdict_underspecified": [
+        {
+          "id": "BENCH_131",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_132",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        },
+        {
+          "id": "BENCH_136",
+          "pred": "LEGAL",
+          "gold": "CONDITIONAL_NEED_INFO"
+        }
+      ],
+      "hallucinated_citation": [
+        {
+          "id": "BENCH_083",
+          "rate": 0.25,
+          "cited": [
+            "45-2019-QH14:v2021:Art35:Cl1",
+            "45-2019-QH14:v2021:Art36:Cl2",
+            "45-2019-QH14:v2021:Art35:Cl1:Ptb",
+            "45-2019-QH14:v2019:Art36:Cl2:Ptb"
+          ]
+        }
+      ]
+    }
+  }
+}
