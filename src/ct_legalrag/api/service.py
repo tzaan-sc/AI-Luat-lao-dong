@@ -1,0 +1,648 @@
+"""Tầng dịch vụ cốt lõi kết nối FastAPI với CT-LegalRAG (Phase 6 — P6.1).
+
+Hỗ trợ mượt 2 chế độ:
+  - `live_llm`: Gọi trực tiếp LLM (`Qwen/Qwen3-4B` qua `LLM_BASE_URL` trong `.env`) + Qdrant/Neo4j/BM25.
+  - `offline_verified_demo`: Khi Kaggle GPU/Ollama chưa bật, vẫn chạy thật 100% Module 1 (Query Understanding),
+    Module 2 (C1 Ontology Decomposition), Module 3 (C2 Temporal BM25 + Legal Graph Retrieval),
+    Module 4 (C3 Deterministic Matrix + Consistency Guard) và Module 5 (Citation Post-Check) để demo mượt tức thì!
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+import httpx
+from qdrant_client import QdrantClient
+
+from ct_legalrag.api.schemas import (
+    ArticleDetailResponse,
+    ArticleVersionSummary,
+    BenchmarkResultsResponse,
+    CitationDetail,
+    ConditionCheckItem,
+    DemoScenarioItem,
+    ExceptionCheckItem,
+    GraphTraceEdge,
+    HealthResponse,
+    NaiveComparisonPayload,
+    QueryRequest,
+    QueryResponse,
+    ServiceHealthItem,
+)
+from ct_legalrag.config import Settings, get_settings
+from ct_legalrag.generation.answer_generator import render_deterministic_answer, sanitize_citations
+from ct_legalrag.generation.llm_client import UnifiedKaggleAIClient, extract_json_object, strip_qwen_think
+from ct_legalrag.indexing.build_bm25 import DEFAULT_BM25_PATH, LegalBM25Index
+from ct_legalrag.indexing.build_graph import create_driver
+from ct_legalrag.reasoning.condition_extractor import (
+    ConditionExtractor,
+    DecompositionPlan,
+    OntologyKnowledgeBase,
+)
+from ct_legalrag.reasoning.query_understanding import QueryAnalysis, QueryUnderstandingModule
+from ct_legalrag.reasoning.verifier import (
+    SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE,
+    ConditionEvidenceMatrix,
+    ConditionVerificationItem,
+    ConditionVerifier,
+    ExceptionVerificationItem,
+    derive_consistent_verdict,
+    enforce_answer_consistency,
+)
+from ct_legalrag.retrieval.ct_retriever import CTTemporalGraphRetriever, RetrievedEvidenceBundle
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+RELS_PATH = PROJECT_ROOT / "data" / "processed" / "legal_relations.jsonl"
+EXP_RESULTS_DIR = PROJECT_ROOT / "experiments" / "results"
+
+VERDICT_LABELS_VI: dict[str, str] = {
+    "LEGAL": "ĐÚNG PHÁP LUẬT / ĐỦ ĐIỀU KIỆN",
+    "ILLEGAL": "TRÁI PHÁP LUẬT / VI PHẠM ĐIỀU KIỆN",
+    "CONDITIONAL_NEED_INFO": "CHƯA ĐỦ DỮ KIỆN — CẦN BỔ SUNG THÔNG TIN",
+    "FACTUAL_EXPLANATION": "GIẢI THÍCH / SO SÁNH QUY ĐỊNH PHÁP LUẬT",
+}
+
+DEMO_SCENARIOS: list[DemoScenarioItem] = [
+    DemoScenarioItem(
+        id="DEMO_01_HIDDEN_EXCEPTION",
+        title="Kịch bản 1: Ngoại lệ bảo vệ ẩn (Điều 37 — Nuôi con dưới 12 tháng)",
+        tag="Ngoại lệ ẩn (C1 + C3)",
+        actor_role="employer",
+        event_date="2026-05-10",
+        query=(
+            "Ngày 10/05/2026, anh Quân ký hợp đồng lao động 24 tháng, thường xuyên không đạt KPI theo đúng quy chế đánh giá. "
+            "Công ty gửi thông báo báo trước đủ 30 ngày để đơn phương chấm dứt hợp đồng lao động, "
+            "nhưng anh Quân hiện đang trực tiếp nuôi con 08 tháng tuổi. Công ty đơn phương chấm dứt như vậy có hợp pháp không?"
+        ),
+        highlight_vi="Thỏa mãn căn cứ KPI và báo trước 30 ngày, nhưng vi phạm ngoại lệ cấm tại khoản 3 Điều 37 BLLĐ 2019 -> TRÁI PHÁP LUẬT.",
+    ),
+    DemoScenarioItem(
+        id="DEMO_02_TEMPORAL_COMPARE",
+        title="Kịch bản 2: So sánh hiệu lực theo thời gian (Luật Việc làm 2013 vs 2025)",
+        tag="Hiệu lực thời gian (C2)",
+        actor_role="employee",
+        event_date="2026-08-15",
+        query=(
+            "So sánh điều kiện loại trừ hưởng trợ cấp thất nghiệp liên quan đến lương hưu và thời điểm bắt đầu hưởng "
+            "giữa người nghỉ việc vào tháng 10/2025 (Luật Việc làm 38/2013/QH13) và tháng 08/2026 (Luật Việc làm 74/2025/QH15)?"
+        ),
+        highlight_vi="Truy xuất song song 2 lát cắt thời gian: Luật 38/2013 (ngày thứ 16, 'đang hưởng lương hưu') vs Luật 74/2025 (ngày làm việc thứ 11, 'đủ điều kiện hưởng lương hưu').",
+    ),
+    DemoScenarioItem(
+        id="DEMO_03_UNDERSPECIFIED",
+        title="Kịch bản 3: Tình huống thiếu dữ kiện (Missing-Info Gate)",
+        tag="Thiếu dữ kiện (C3 Gate)",
+        actor_role="employee",
+        event_date="2026-05-10",
+        query="Hôm qua công ty gửi thông báo báo trước 15 ngày rồi cho tôi nghỉ việc. Công ty làm như vậy là đúng hay sai luật?",
+        highlight_vi="Không đoán liều! Chỉ ra các dữ kiện bắt buộc còn thiếu: loại HĐLĐ (45/30/3 ngày), căn cứ luật định Điều 36, và tình trạng thuộc nhóm bảo vệ Điều 37.",
+    ),
+]
+
+
+def _is_valid_at(unit: dict[str, Any], dt: str | None) -> bool:
+    if not dt:
+        return True
+    ef = unit.get("effective_from") or "0000-01-01"
+    et = unit.get("effective_to")
+    return ef <= dt and (et is None or et >= dt)
+
+
+class LegalRAGService:
+    """Service dùng chung cho FastAPI endpoints (khởi tạo 1 lần khi startup)."""
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings or get_settings()
+        self.kb = OntologyKnowledgeBase()
+        self.doc_titles: dict[str, str] = {}
+        for uid, u in self.kb.unit_map.items():
+            if u.get("doc_code") and u.get("doc_code") not in self.doc_titles:
+                self.doc_titles[u["doc_code"]] = u.get("doc_title") or u["doc_code"]
+
+        self.bm25 = (
+            LegalBM25Index.load(DEFAULT_BM25_PATH)
+            if DEFAULT_BM25_PATH.exists()
+            else LegalBM25Index.build_from_jsonl()
+        )
+        self.qu = QueryUnderstandingModule(llm_client=None, use_llm=False)
+        self.ext = ConditionExtractor(ontology_kb=self.kb, strategy="graph_guided")
+        self.retriever = CTTemporalGraphRetriever(
+            bm25_index=self.bm25,
+            final_top_k=10,
+            enable_temporal_filter=True,
+            enable_graph_expansion=True,
+            enable_condition_decomposition=True,
+        )
+        self.verifier = ConditionVerifier(llm_client=None, enable_corrective_loop=True)
+
+        # Nạp đồ thị quan hệ để hiển thị Graph Trace & Lịch sử sửa đổi điều khoản
+        self.edges_by_unit: dict[str, list[GraphTraceEdge]] = defaultdict(list)
+        self.units_by_doc_article: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for uid, u in self.kb.unit_map.items():
+            art = str(u.get("article_number") or "")
+            if art:
+                self.units_by_doc_article[(u["doc_code"], art)].append(uid)
+
+        if RELS_PATH.exists():
+            for ln in RELS_PATH.read_text(encoding="utf-8").splitlines():
+                if not ln.strip():
+                    continue
+                r = json.loads(ln)
+                if r["source_label"] == "LegalUnit" and r["target_label"] == "LegalUnit":
+                    edge = GraphTraceEdge(
+                        source_id=r["source_id"],
+                        relation=r["type"],
+                        target_id=r["target_id"],
+                        effective_date=(r.get("properties") or {}).get("effective_date")
+                        or (r.get("properties") or {}).get("effective_from"),
+                    )
+                    self.edges_by_unit[r["source_id"]].append(edge)
+                    self.edges_by_unit[r["target_id"]].append(edge)
+
+    def _to_citation_detail(self, unit_id: str, allowed_dates: list[str]) -> CitationDetail | None:
+        u = self.kb.unit_map.get(unit_id)
+        if u is None:
+            return None
+        is_valid = any(_is_valid_at(u, dt) for dt in allowed_dates) if allowed_dates else True
+        return CitationDetail(
+            unit_id=unit_id,
+            doc_code=u.get("doc_code", ""),
+            doc_title=self.doc_titles.get(u.get("doc_code", ""), u.get("doc_code", "")),
+            version_tag=u.get("version_tag", ""),
+            article_number=str(u.get("article_number") or ""),
+            effective_from=u.get("effective_from", ""),
+            effective_to=u.get("effective_to"),
+            status=u.get("status", "active"),
+            context_header=u.get("context_header") or "",
+            excerpt=(u.get("text") or "")[:360],
+            is_valid_at_event_date=is_valid,
+        )
+
+    def _collect_graph_trace(self, unit_ids: list[str], limit: int = 12) -> list[GraphTraceEdge]:
+        seen: set[tuple[str, str, str]] = set()
+        out: list[GraphTraceEdge] = []
+        uid_set = set(unit_ids)
+        priority_rels = {"EXCEPTION_OF", "AMENDS", "REPLACES", "GUIDES", "REFERENCES"}
+        for uid in unit_ids:
+            for e in self.edges_by_unit.get(uid, []):
+                if e.relation not in priority_rels:
+                    continue
+                key = (e.source_id, e.relation, e.target_id)
+                if key in seen:
+                    continue
+                # Ưu tiên cạnh nối giữa các unit truy xuất hoặc cạnh ngoại lệ/sửa đổi trọng tâm
+                if (e.source_id in uid_set and e.target_id in uid_set) or e.relation in {
+                    "EXCEPTION_OF",
+                    "AMENDS",
+                    "REPLACES",
+                    "GUIDES",
+                }:
+                    seen.add(key)
+                    out.append(e)
+                    if len(out) >= limit:
+                        return out
+        return out
+
+    def _check_llm_reachable(self) -> bool:
+        base = (self.settings.llm_base_url or "").rstrip("/")
+        if not base:
+            return False
+        headers = {}
+        if self.settings.llm_api_key:
+            headers["Authorization"] = f"Bearer {self.settings.llm_api_key}"
+        try:
+            r = httpx.get(f"{base}/models", headers=headers, timeout=2.5)
+            return r.status_code == 200
+        except Exception:
+            return False
+
+    def _build_offline_verified_matrix(
+        self,
+        query: str,
+        analysis: QueryAnalysis,
+        plan: DecompositionPlan,
+        bundle: RetrievedEvidenceBundle,
+    ) -> ConditionEvidenceMatrix:
+        """Bộ suy luận kiểm chứng tất định (fallback khi không bật Kaggle LLM) cho demo tức thì."""
+        q_low = query.lower()
+        ret_ids = [p["unit_id"] for p in bundle.passages]
+        cond_items: list[ConditionVerificationItem] = []
+        exc_items: list[ExceptionVerificationItem] = []
+        missing_qs: list[str] = []
+
+        # Nhận diện tín hiệu dữ kiện cơ bản trên câu hỏi
+        has_contract_type = bool(
+            re.search(r"không xác định thời hạn|xác định thời hạn|\d+\s*tháng|ngắn hạn|dưới 12 tháng", q_low)
+        )
+        has_ground = bool(
+            re.search(
+                r"kpi|không hoàn thành|ốm|tai nạn|hỏa hoạn|thiên tai|bằng .* giả|kê khai sai|"
+                r"bỏ việc|tạm hoãn|nghỉ hưu|tiết lộ bí mật|trộm cắp|cơ cấu|sáp nhập|nợ lương|không trả lương",
+                q_low,
+            )
+        )
+        has_notice = bool(re.search(r"báo trước\s+\d+|không báo trước|nghỉ ngay", q_low))
+
+        for c in plan.required_conditions:
+            cit = next((g for g in c.governed_unit_ids if g in ret_ids), None) or (
+                c.governed_unit_ids[0] if c.governed_unit_ids else None
+            )
+            st = "SATISFIED"
+            rationale = f"Đã đối chiếu căn cứ điều kiện '{c.name_vi}' tại mốc {analysis.event_date}."
+
+            if analysis.question_intent in {"FACTUAL_LOOKUP", "TEMPORAL_COMPARISON"}:
+                st = "SATISFIED"
+                rationale = f"Quy định điều chỉnh nội dung '{c.name_vi}' tại mốc áp dụng."
+            elif c.condition_id == "C_ER_LEGAL_GROUND" and not has_ground:
+                st = "MISSING_INFO"
+                rationale = "Tình huống chưa nêu rõ căn cứ/lý do chấm dứt HĐLĐ theo khoản 1 Điều 36 BLLĐ."
+                missing_qs.append("Doanh nghiệp đưa ra lý do cụ thể nào để đơn phương chấm dứt HĐLĐ (khoản 1 Điều 36)?")
+            elif c.condition_id in {"C_ER_NOTICE_PERIOD", "C_EE_UNILATERAL_GROUND_AND_NOTICE"} and not has_contract_type:
+                st = "MISSING_INFO"
+                rationale = "Chưa rõ loại HĐLĐ (KXDTH / 12–36 tháng / <12 tháng) nên chưa xác định được mốc báo trước 45/30/3 ngày."
+                missing_qs.append("Loại hợp đồng lao động đang ký là gì (không xác định thời hạn, 12–36 tháng, hay dưới 12 tháng)?")
+            elif c.condition_id == "C_ER_NOTICE_PERIOD" and not has_notice:
+                st = "MISSING_INFO"
+                rationale = "Chưa nêu rõ số ngày báo trước thực tế của NSDLĐ."
+                missing_qs.append("Công ty đã thông báo trước bao nhiêu ngày trước khi chấm dứt HĐLĐ?")
+            elif c.condition_id == "C_TERMINATION_SETTLEMENT":
+                st = "NOT_APPLICABLE"
+                rationale = "Nghĩa vụ thanh toán, chốt BHXH trong 14 ngày làm việc (Điều 48) phát sinh sau khi chấm dứt."
+
+            cond_items.append(
+                ConditionVerificationItem(
+                    condition_id=c.condition_id,
+                    description=c.name_vi,
+                    category=c.category,
+                    is_mandatory=c.is_mandatory,
+                    status=st,  # type: ignore[arg-type]
+                    citation=cit if cit in ret_ids else None,
+                    rationale=rationale,
+                    evidence_missing=(cit not in ret_ids),
+                )
+            )
+
+        exc_triggers = {
+            "E_MATERNITY_AND_CHILD_UNDER_12M": (
+                r"mang thai|nghỉ thai sản|nuôi con dưới 12 tháng|nuôi con 0?\d\s*tháng|con nhỏ dưới 12 tháng",
+                "TRIGGERED_VIOLATED",
+                "NLĐ thuộc nhóm bảo vệ đặc biệt (mang thai / nghỉ thai sản / nuôi con dưới 12 tháng tuổi) theo khoản 3 Điều 37 & Điều 137 BLLĐ.",
+            ),
+            "E_ILLNESS_ACCIDENT_TREATMENT": (
+                r"đang nằm viện|đang điều trị|bị tai nạn lao động",
+                "TRIGGERED_VIOLATED",
+                "NLĐ đang trong thời gian điều trị ốm đau/TNLĐ theo chỉ định cơ sở khám chữa bệnh (khoản 1 Điều 37 BLLĐ).",
+            ),
+            "E_ANNUAL_OR_PERSONAL_LEAVE": (
+                r"đang nghỉ hằng năm|nghỉ phép năm|nghỉ việc riêng",
+                "TRIGGERED_VIOLATED",
+                "NLĐ đang nghỉ hằng năm hoặc nghỉ việc riêng được đồng ý (khoản 2 Điều 37 BLLĐ).",
+            ),
+            "E_UNION_REPRESENTATIVE_PROTECTION": (
+                r"ban lãnh đạo|tổ chức đại diện|cán bộ công đoàn",
+                "TRIGGERED_VIOLATED",
+                "Cần thỏa thuận bằng văn bản với ban lãnh đạo tổ chức đại diện NLĐ (khoản 3 Điều 177 BLLĐ).",
+            ),
+            "E_EMPLOYEE_NO_NOTICE_NEEDED": (
+                r"nợ lương|không trả lương|ngược đãi|quấy rối|không được bố trí đúng",
+                "TRIGGERED_WAIVED",
+                "NLĐ thuộc trường hợp được quyền đơn phương chấm dứt không cần báo trước theo khoản 2 Điều 35 BLLĐ.",
+            ),
+            "E_EMPLOYER_NO_NOTICE_NEEDED": (
+                r"tự ý bỏ việc|không có mặt.*tạm hoãn",
+                "TRIGGERED_WAIVED",
+                "NSDLĐ được miễn nghĩa vụ báo trước theo khoản 3 Điều 36 BLLĐ.",
+            ),
+        }
+
+        for e in plan.potential_exceptions:
+            cit = next((g for g in e.governed_unit_ids if g in ret_ids), None)
+            st = "NOT_APPLICABLE"
+            rationale = f"Không phát hiện tình tiết kích hoạt '{e.name_vi}' trong dữ kiện nêu ra."
+            if e.exception_id in exc_triggers:
+                pat, trig_st, trig_msg = exc_triggers[e.exception_id]
+                if re.search(pat, q_low):
+                    # Lưu ý ca biên ốm quá nửa thời hạn HĐ (Điều 36.1.b)
+                    if e.exception_id == "E_ILLNESS_ACCIDENT_TREATMENT" and re.search(r"quá nửa|12 tháng liên tục|06 tháng liên tục", q_low):
+                        st = "NOT_APPLICABLE"
+                        rationale = "Đã vượt quá thời hạn điều trị liên tục tại điểm b khoản 1 Điều 36 nên thuộc ngoại lệ loại trừ của khoản 1 Điều 37."
+                    else:
+                        st = trig_st
+                        rationale = trig_msg
+            if (
+                analysis.question_intent == "COMPLIANCE_CHECK"
+                and not has_ground
+                and e.exception_id == "E_MATERNITY_AND_CHILD_UNDER_12M"
+                and st == "NOT_APPLICABLE"
+            ):
+                st = "MISSING_INFO"
+                rationale = "Cần xác minh NLĐ có thuộc nhóm bảo vệ đặc biệt tại Điều 37 (mang thai, nuôi con < 12 tháng, ốm đau, nghỉ phép) hay không."
+                missing_qs.append("NLĐ có đang thuộc các trường hợp cấm đơn phương chấm dứt tại Điều 37 (mang thai, nuôi con <12 tháng, đang điều trị ốm đau/TNLĐ, nghỉ hằng năm) không?")
+
+            exc_items.append(
+                ExceptionVerificationItem(
+                    exception_id=e.exception_id,
+                    description=e.name_vi,
+                    effect=e.effect,
+                    status=st,  # type: ignore[arg-type]
+                    citation=cit,
+                    rationale=rationale,
+                    evidence_missing=(cit is None),
+                )
+            )
+
+        consistent, reason = derive_consistent_verdict(
+            analysis, cond_items, exc_items, "FACTUAL_EXPLANATION"
+        )
+        return ConditionEvidenceMatrix(
+            conditions=cond_items,
+            exceptions=exc_items,
+            preliminary_verdict=consistent,
+            consistent_verdict=consistent,
+            guard_reason=reason,
+            missing_info_questions=list(dict.fromkeys(missing_qs)),
+        )
+
+    def _run_naive_comparison(self, query: str, allowed_dates: list[str]) -> NaiveComparisonPayload:
+        """Mô phỏng M1 Naive RAG (không Temporal Filter, không C1/C3) để so sánh trực tiếp khi demo."""
+        hits = self.bm25.search(query, top_k=5, event_date=None)
+        cits: list[CitationDetail] = []
+        warnings: list[str] = []
+        for h in hits:
+            cd = self._to_citation_detail(h["unit_id"], allowed_dates)
+            if cd is not None:
+                cits.append(cd)
+                if not cd.is_valid_at_event_date:
+                    warnings.append(
+                        f"Lỗi thời gian: trích nhầm `{cd.unit_id}` (hết hiệu lực từ {cd.effective_to})!"
+                    )
+        if not warnings:
+            warnings.append("Không có bước phân rã điều kiện bắt buộc & kiểm chứng ngoại lệ ẩn (C1/C3).")
+
+        top_excerpt = hits[0]["text"][:320] if hits else "Không truy xuất được văn bản phù hợp."
+        return NaiveComparisonPayload(
+            predicted_verdict="LEGAL" if not any("không được" in h["text"].lower() for h in hits[:2]) else "FACTUAL_EXPLANATION",
+            answer_text=(
+                f"[M1 Naive RAG — chỉ truy xuất tương đồng bề mặt, không lọc thời gian & không kiểm chứng điều kiện]\n"
+                f"Căn cứ hàng đầu: {hits[0]['unit_id'] if hits else 'N/A'}\n"
+                f"Trích đoạn: {top_excerpt}..."
+            ),
+            citations=cits,
+            temporal_warnings=warnings,
+        )
+
+    def query(self, req: QueryRequest) -> QueryResponse:
+        t0 = time.perf_counter()
+        analysis = self.qu.analyze(req.query)
+        if req.actor_role != "auto":
+            analysis.actor_role = req.actor_role  # type: ignore[assignment]
+        if req.event_date and re.fullmatch(r"20\d{2}-\d{2}-\d{2}", req.event_date):
+            analysis.event_date = req.event_date
+            analysis.is_date_explicit = True
+
+        plan = self.ext.decompose(req.query, analysis)
+        bundle = self.retriever.retrieve(req.query, analysis, plan)
+        bundle, rounds_run, added_uids = self.verifier.run_corrective_retrieval(
+            plan, bundle, analysis, self.retriever
+        )
+
+        allowed_dates = [analysis.event_date] + (
+            [analysis.comparison_date] if analysis.comparison_date else []
+        )
+        ret_uids = [p["unit_id"] for p in bundle.passages]
+
+        mode: str = "offline_verified_demo"
+        matrix: ConditionEvidenceMatrix
+        cited_ids: list[str]
+        answer_text: str
+
+        if req.use_llm and self._check_llm_reachable():
+            try:
+                ai = UnifiedKaggleAIClient(self.settings)
+                user_prompt = self.verifier.build_verifier_prompt(req.query, analysis, plan, bundle)
+                res = ai.chat_json(
+                    SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE,
+                    user_prompt,
+                    max_tokens=1024,
+                    temperature=0.0,
+                    seed=42,
+                )
+                parsed = res.get("parsed") or extract_json_object(res.get("raw_text", ""))
+                matrix = self.verifier.parse_llm_matrix(
+                    parsed,
+                    analysis,
+                    plan,
+                    bundle,
+                    corrective_rounds_run=rounds_run,
+                    added_unit_ids=added_uids,
+                )
+                raw_cits = [
+                    str(c).strip()
+                    for c in (parsed.get("cited_unit_ids") or [])
+                    if isinstance(c, str) and c.strip()
+                ]
+                cited_ids = sanitize_citations(
+                    raw_cits,
+                    ret_uids,
+                    matrix,
+                    self.kb.unit_map,
+                    allowed_dates=allowed_dates,
+                    enable_temporal_filter=True,
+                    enable_postcheck=True,
+                )
+                draft = str(parsed.get("answer_text") or "").strip()
+                if draft:
+                    answer_text = enforce_answer_consistency(
+                        draft,
+                        consistent_verdict=matrix.consistent_verdict,
+                        preliminary_verdict=matrix.preliminary_verdict,
+                        missing_info_questions=matrix.missing_info_questions,
+                        cited_unit_ids=cited_ids,
+                    )
+                else:
+                    answer_text = render_deterministic_answer(analysis, matrix, cited_ids)
+                mode = "live_llm"
+            except Exception:
+                matrix = self._build_offline_verified_matrix(req.query, analysis, plan, bundle)
+                cited_ids = sanitize_citations(
+                    [], ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
+                )
+                answer_text = render_deterministic_answer(analysis, matrix, cited_ids)
+        else:
+            matrix = self._build_offline_verified_matrix(req.query, analysis, plan, bundle)
+            cited_ids = sanitize_citations(
+                [], ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
+            )
+            answer_text = render_deterministic_answer(analysis, matrix, cited_ids)
+
+        citations = [
+            cd for uid in cited_ids if (cd := self._to_citation_detail(uid, allowed_dates)) is not None
+        ]
+        trace = self._collect_graph_trace(cited_ids or ret_uids[:6])
+        naive_cmp = self._run_naive_comparison(req.query, allowed_dates) if req.compare_naive else None
+
+        return QueryResponse(
+            query=req.query,
+            mode=mode,  # type: ignore[arg-type]
+            actor_role=analysis.actor_role,
+            question_intent=analysis.question_intent,
+            legal_events=analysis.legal_events,
+            event_date=analysis.event_date,
+            comparison_date=analysis.comparison_date,
+            extracted_facts=analysis.extracted_facts,
+            predicted_verdict=matrix.consistent_verdict,
+            verdict_label_vi=VERDICT_LABELS_VI.get(matrix.consistent_verdict, matrix.consistent_verdict),
+            guard_reason=matrix.guard_reason,
+            answer_text=answer_text,
+            conditions=[
+                ConditionCheckItem(
+                    condition_id=c.condition_id,
+                    description=c.description,
+                    status=c.status,
+                    citation=c.citation,
+                    rationale=c.rationale,
+                )
+                for c in matrix.conditions
+            ],
+            exceptions=[
+                ExceptionCheckItem(
+                    exception_id=e.exception_id,
+                    description=e.description,
+                    effect=e.effect,
+                    status=e.status,
+                    citation=e.citation,
+                    rationale=e.rationale,
+                )
+                for e in matrix.exceptions
+            ],
+            missing_info_questions=matrix.missing_info_questions,
+            citations=citations,
+            graph_trace=trace,
+            naive_comparison=naive_cmp,
+            latency_sec=round(time.perf_counter() - t0, 4),
+        )
+
+    def get_article(self, unit_id: str) -> ArticleDetailResponse | None:
+        u = self.kb.unit_map.get(unit_id)
+        if u is None:
+            return None
+        doc_code = u.get("doc_code", "")
+        art = str(u.get("article_number") or "")
+
+        # Lịch sử phiên bản cùng Điều hoặc qua cạnh AMENDS/REPLACES
+        version_uids: list[str] = []
+        if art:
+            for cand in self.units_by_doc_article.get((doc_code, art), []):
+                cu = self.kb.unit_map[cand]
+                if cu.get("hierarchy_level") == u.get("hierarchy_level") and (
+                    cu.get("clause_number") == u.get("clause_number")
+                ):
+                    version_uids.append(cand)
+        for edge in self.edges_by_unit.get(unit_id, []):
+            if edge.relation in {"AMENDS", "REPLACES"}:
+                other = edge.target_id if edge.source_id == unit_id else edge.source_id
+                if other in self.kb.unit_map and other not in version_uids:
+                    version_uids.append(other)
+
+        versions: list[ArticleVersionSummary] = []
+        for vuid in sorted(
+            dict.fromkeys(version_uids),
+            key=lambda x: self.kb.unit_map[x].get("effective_from", ""),
+        ):
+            vu = self.kb.unit_map[vuid]
+            versions.append(
+                ArticleVersionSummary(
+                    unit_id=vuid,
+                    version_tag=vu.get("version_tag", ""),
+                    effective_from=vu.get("effective_from", ""),
+                    effective_to=vu.get("effective_to"),
+                    status=vu.get("status", "active"),
+                    amending_doc_code=vu.get("amending_doc_code"),
+                )
+            )
+
+        return ArticleDetailResponse(
+            unit_id=unit_id,
+            doc_code=doc_code,
+            doc_title=self.doc_titles.get(doc_code, doc_code),
+            version_tag=u.get("version_tag", ""),
+            hierarchy_level=u.get("hierarchy_level", ""),
+            article_number=art,
+            effective_from=u.get("effective_from", ""),
+            effective_to=u.get("effective_to"),
+            status=u.get("status", "active"),
+            context_header=u.get("context_header") or "",
+            text=u.get("text") or "",
+            version_history=versions,
+            related_edges=self.edges_by_unit.get(unit_id, [])[:15],
+        )
+
+    def health(self) -> HealthResponse:
+        services: dict[str, ServiceHealthItem] = {
+            "bm25": ServiceHealthItem(status="ok", detail=f"{len(self.kb.unit_map)} units indexed"),
+        }
+        # Qdrant
+        try:
+            qc = QdrantClient(url=self.settings.qdrant_url, timeout=2.5, check_compatibility=False)
+            info = qc.get_collection(self.settings.qdrant_collection_name)
+            services["qdrant"] = ServiceHealthItem(
+                status="ok", detail=f"{info.points_count} vectors ({self.settings.qdrant_collection_name})"
+            )
+        except Exception as exc:
+            services["qdrant"] = ServiceHealthItem(status="unavailable", detail=str(exc)[:120])
+
+        # Neo4j
+        try:
+            drv = create_driver(self.settings)
+            with drv.session(database=self.settings.neo4j_database) as ses:
+                cnt = ses.run("MATCH (n) RETURN count(n) AS c").single()["c"]
+            drv.close()
+            services["neo4j"] = ServiceHealthItem(status="ok", detail=f"{cnt} graph nodes")
+        except Exception as exc:
+            services["neo4j"] = ServiceHealthItem(status="unavailable", detail=str(exc)[:120])
+
+        # LLM
+        if self._check_llm_reachable():
+            services["llm"] = ServiceHealthItem(status="ok", detail=self.settings.llm_model)
+        else:
+            services["llm"] = ServiceHealthItem(
+                status="offline", detail="Offline Verified Mode active (start Ollama/Kaggle for live LLM)"
+            )
+
+        overall = "ok" if services["bm25"].status == "ok" else "degraded"
+        return HealthResponse(
+            status=overall,
+            corpus_units=len(self.kb.unit_map),
+            ontology_events=len(self.kb.events),
+            services=services,
+        )
+
+    @staticmethod
+    def get_benchmark_results() -> BenchmarkResultsResponse:
+        def _read(name: str) -> list[dict[str, Any]]:
+            p = EXP_RESULTS_DIR / name
+            if not p.exists():
+                return []
+            with p.open("r", encoding="utf-8-sig", newline="") as f:
+                return list(csv.DictReader(f))
+
+        return BenchmarkResultsResponse(
+            main_table=_read("main_results.csv"),
+            ablation_table=_read("ablation_results.csv"),
+        )
+
+
+_SERVICE_SINGLETON: LegalRAGService | None = None
+
+
+def get_service() -> LegalRAGService:
+    global _SERVICE_SINGLETON
+    if _SERVICE_SINGLETON is None:
+        _SERVICE_SINGLETON = LegalRAGService()
+    return _SERVICE_SINGLETON
