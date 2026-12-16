@@ -31,7 +31,7 @@ uv run python scripts/score_and_report_phase5.py --preds-dir results/kaggle_phas
 ---
 
 ## Checklist Gate 5 (trước khi sang Phase 6 Demo & Viết báo cáo)
-- [ ] Có đủ bảng kết quả chính (`M1–M5`) và bảng Ablation Study (6 biến thể) trên `test.jsonl`, log đầy đủ trên MLflow (`15/15` runs).
-- [ ] Có kiểm định thống kê Paired Bootstrap (`n=10,000, α=0.05`) với `p-value` và khoảng tin cậy 95% CI.
-- [ ] Có phân tích theo 6 nhóm câu hỏi + vai trò + ca thiếu dữ kiện (`Underspecified`).
-- [ ] Có file mẫu đánh giá con người 30 câu ẩn danh (`human_eval_sample_30.csv`).
+- [x] Có đủ bảng kết quả chính (`M1–M5`) và bảng Ablation Study (6 biến thể) trên `test.jsonl` (`experiments/results/main_results.csv`, `ablation_results.csv`).
+- [x] Có kiểm định thống kê Paired Bootstrap (`n=10,000, α=0.05`) với `p-value` và khoảng tin cậy 95% CI (`experiments/results/statistical_significance.json`).
+- [x] Có phân tích theo 6 nhóm câu hỏi + 3 vai trò + ca thiếu dữ kiện (`experiments/results/category_breakdown.csv`, `notebooks/02_statistical_analysis.ipynb`).
+- [x] Có file mẫu đánh giá con người 30 câu ẩn danh (`experiments/results/human_eval_sample_30.csv`) + quy trình chấm (`experiments/results/human_eval_protocol.md`).

@@ -296,12 +296,12 @@ Hiện thực hóa 5 module của **CT-LegalRAG**, tập trung tối ưu hai đ�
 Chứng minh thuyết phục bằng số liệu định lượng, kiểm định thống kê và đánh giá con người rằng CT-LegalRAG vượt trội hơn các baseline, đặc biệt ở Condition Coverage, Exception Coverage và Temporal Accuracy.
 
 ### Các bước chi tiết
-- [ ] **P5.1 — Chạy thực nghiệm chính thức trên tập `test.jsonl` (M1 → M5)**
+- [x] **P5.1 — Chạy thực nghiệm chính thức trên tập `test.jsonl` (M1 → M5)**
   - Chạy toàn bộ 5 hệ thống (M1, M2, M3, M4, M5) với cùng phiên bản LLM (`Qwen3-4B`), cùng temperature (`0.0` hoặc `0.1` cho reproducibility), cùng corpus.
   - Lưu toàn bộ predictions + logs trên MLflow và xuất bảng tổng hợp ra `experiments/results/main_results.csv`.
   - *Deliverable:* Bảng kết quả chính (Main Table) đầy đủ 9 chỉ số.
 
-- [ ] **P5.2 — Chạy Ablation Study cho CT-LegalRAG**
+- [x] **P5.2 — Chạy Ablation Study cho CT-LegalRAG**
   - Chạy lần lượt các biến thể cắt bỏ trên tập `test.jsonl`:
     - `M5 (Full CT-LegalRAG)`
     - `M5 w/o Condition Decomposition` (bỏ C1)
@@ -311,19 +311,19 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
     - `M5 w/o Corrective Retrieval Loop`
   - *Deliverable:* Bảng Ablation Study (`experiments/results/ablation_results.csv`) chứng minh đóng góp thực sự của từng thành phần.
 
-- [ ] **P5.3 — Phân tích theo 6 nhóm câu hỏi & Kiểm định ý nghĩa thống kê**
+- [x] **P5.3 — Phân tích theo 6 nhóm câu hỏi & Kiểm định ý nghĩa thống kê**
   - Tách bảng điểm theo 6 nhóm câu hỏi (Tra cứu, Điều kiện, Ngoại lệ, Đa điều khoản, Thời gian, So sánh) và theo vai trò (NLĐ vs NSDLĐ).
   - Chạy kiểm định thống kê (**Paired Bootstrap Resampling** hoặc **McNemar's test** / **Wilcoxon signed-rank test**, ngưỡng $p < 0.05$) giữa M5 với từng baseline M1–M4 để chứng minh sự cải thiện không phải ngẫu nhiên.
   - *Deliverable:* Notebook `notebooks/02_statistical_analysis.ipynb` + biểu đồ chuẩn publication (matplotlib/seaborn xuất SVG/PNG 300 DPI).
 
-- [ ] **P5.4 — Đánh giá của con người (Human Evaluation)**
+- [ ] **P5.4 — Đánh giá của con người (Human Evaluation)** *(đã xuất sẵn mẫu 30 câu ẩn danh `experiments/results/human_eval_sample_30.csv` & rubric `human_eval_protocol.md` chờ người chấm điền điểm)*
   - Lấy mẫu phân tầng 40–60 câu từ tập `test` (ưu tiên nhóm Điều kiện, Ngoại lệ, Đa điều khoản, Thời gian).
   - Che tên mô hình (blind evaluation) giữa Baseline mạnh nhất (M3 hoặc M4) và M5.
   - Chấm theo 4 tiêu chí (thang 1–5 hoặc nhị phân): *Tính đúng pháp lý, Tính đầy đủ điều kiện/ngoại lệ, Độ chính xác hiệu lực thời gian, Chất lượng trích dẫn*.
   - Tính độ đồng thuận (Cohen's Kappa) nếu có 2 người chấm, và tính tương quan (Spearman/Pearson) giữa điểm tự động và điểm người chấm để xác thực bộ đo `Condition Coverage`.
   - *Deliverable:* `experiments/results/human_eval_summary.md`.
 
-- [ ] **P5.5 — Phân tích lỗi sâu (Error Analysis) & Phân tích Chi phí/Độ trễ**
+- [x] **P5.5 — Phân tích lỗi sâu (Error Analysis) & Phân tích Chi phí/Độ trễ**
   - Chọn toàn bộ các câu M5 làm sai trên tập Test, phân loại vào cây lỗi (Error Taxonomy):
     1. Lỗi hiểu câu hỏi / trích xuất ngày sai
     2. Lỗi phân rã thiếu điều kiện
