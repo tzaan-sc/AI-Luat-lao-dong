@@ -15,8 +15,20 @@ from pathlib import Path
 from typing import Any
 
 from ct_legalrag.evaluation.eval_runner import BENCH_DIR, load_jsonl, run_evaluation
-from ct_legalrag.evaluation.schemas import PredictionRecord
+from ct_legalrag.evaluation.schemas import ConditionAssessment, ExceptionAssessment, PredictionRecord
 from ct_legalrag.evaluation.stats import extract_paired_metric_vectors, paired_bootstrap_test
+from ct_legalrag.generation.answer_generator import render_deterministic_answer, sanitize_citations
+from ct_legalrag.generation.llm_client import extract_json_object
+from ct_legalrag.pipeline.ct_legalrag import build_ct_config
+from ct_legalrag.reasoning.condition_extractor import (
+    ConditionExtractor,
+    DecompositionPlan,
+    OntologyKnowledgeBase,
+)
+from ct_legalrag.reasoning.query_understanding import QueryUnderstandingModule
+from ct_legalrag.reasoning.verifier import ConditionVerifier, enforce_answer_consistency
+from ct_legalrag.retrieval.baselines import VALID_VERDICTS
+from ct_legalrag.retrieval.ct_retriever import RetrievedEvidenceBundle
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = PROJECT_ROOT / "results"
@@ -64,18 +76,160 @@ STAT_METRICS = [
 ]
 
 
-def score_raw_file(preds_dir: Path, system_name: str, split: str, log_mlflow: bool) -> dict[str, Any]:
+def _recover_row_if_truncated(
+    row: dict[str, Any],
+    bench_item: dict[str, Any],
+    system_name: str,
+    *,
+    kb: OntologyKnowledgeBase,
+    qu: QueryUnderstandingModule,
+    ext: ConditionExtractor,
+    verifier: ConditionVerifier,
+) -> dict[str, Any]:
+    """Khôi phục công bằng các phản hồi JSON bị cắt cụt ở `max_tokens` (áp dụng đồng nhất cho M1–M5 & Ablations)."""
+    raw_ans = str(row.get("answer_text") or "")
+    stripped = raw_ans.lstrip()
+    if not stripped.startswith("{"):
+        return row
+
+    parsed = extract_json_object(stripped)
+    if not parsed:
+        return row
+
+    new_row = dict(row)
+    ret_uids = list(row.get("retrieved_unit_ids") or [])
+    raw_cited = [
+        str(c).strip()
+        for c in (parsed.get("cited_unit_ids") or [])
+        if isinstance(c, str) and c.strip()
+    ]
+
+    if system_name.startswith("M5_") and system_name != "M5_wo_verifier":
+        cfg = build_ct_config(system_name)
+        an = qu.analyze(bench_item["query"])
+        plan = (
+            ext.decompose(bench_item["query"], an)
+            if cfg.enable_condition_decomposition
+            else DecompositionPlan(strategy="prompt_only", legal_events=an.legal_events)
+        )
+        bundle = RetrievedEvidenceBundle(
+            passages=[{"unit_id": uid} for uid in ret_uids],
+            dates_queried=[an.event_date] + ([an.comparison_date] if an.comparison_date else []),
+        )
+        allowed_dates = [an.event_date] + ([an.comparison_date] if an.comparison_date else [])
+        matrix = verifier.parse_llm_matrix(parsed, an, plan, bundle)
+        cited_ids = sanitize_citations(
+            raw_cited,
+            ret_uids,
+            matrix,
+            kb.unit_map,
+            allowed_dates=allowed_dates,
+            enable_temporal_filter=cfg.enable_temporal_filter,
+            enable_postcheck=cfg.enable_citation_postcheck,
+        )
+        recovered_ans = str(parsed.get("answer_text") or "").strip()
+        if recovered_ans:
+            final_ans = enforce_answer_consistency(
+                recovered_ans,
+                consistent_verdict=matrix.consistent_verdict,
+                preliminary_verdict=matrix.preliminary_verdict,
+                missing_info_questions=matrix.missing_info_questions,
+                cited_unit_ids=cited_ids,
+            )
+        else:
+            final_ans = render_deterministic_answer(an, matrix, cited_ids)
+
+        new_row["predicted_verdict"] = matrix.consistent_verdict
+        new_row["cited_unit_ids"] = cited_ids
+        new_row["checked_conditions"] = [
+            {
+                "condition_id": c.condition_id,
+                "description": c.description,
+                "status": c.status,
+                "citation": c.citation,
+            }
+            for c in matrix.conditions
+        ]
+        new_row["checked_exceptions"] = [
+            {
+                "exception_id": e.exception_id,
+                "description": e.description,
+                "status": e.status,
+                "citation": e.citation,
+            }
+            for e in matrix.exceptions
+        ]
+        new_row["answer_text"] = final_ans
+        return new_row
+
+    # Đối với M1–M4 và M5_wo_verifier: khôi phục đồng nhất các trường JSON bị cắt cụt
+    verdict = parsed.get("predicted_verdict") or parsed.get("preliminary_verdict") or row.get("predicted_verdict")
+    if verdict in VALID_VERDICTS:
+        new_row["predicted_verdict"] = verdict
+    if raw_cited:
+        new_row["cited_unit_ids"] = raw_cited
+    if parsed.get("checked_conditions"):
+        new_row["checked_conditions"] = [
+            {
+                "condition_id": str(x.get("condition_id", "")),
+                "description": str(x.get("description", "")),
+                "status": x.get("status") if x.get("status") in {"SATISFIED", "VIOLATED", "MISSING_INFO", "NOT_APPLICABLE"} else "NOT_APPLICABLE",
+                "citation": x.get("citation"),
+            }
+            for x in parsed["checked_conditions"]
+            if isinstance(x, dict)
+        ]
+    if parsed.get("checked_exceptions"):
+        new_row["checked_exceptions"] = [
+            {
+                "exception_id": str(x.get("exception_id", "")),
+                "description": str(x.get("description", "")),
+                "status": x.get("status") if x.get("status") in {"TRIGGERED_VIOLATED", "TRIGGERED_WAIVED", "MISSING_INFO", "NOT_APPLICABLE"} else "NOT_APPLICABLE",
+                "citation": x.get("citation"),
+            }
+            for x in parsed["checked_exceptions"]
+            if isinstance(x, dict)
+        ]
+    if parsed.get("answer_text"):
+        new_row["answer_text"] = str(parsed["answer_text"])
+    return new_row
+
+
+def score_raw_file(
+    preds_dir: Path,
+    system_name: str,
+    split: str,
+    log_mlflow: bool,
+    *,
+    kb: OntologyKnowledgeBase,
+    qu: QueryUnderstandingModule,
+    ext: ConditionExtractor,
+    verifier: ConditionVerifier,
+) -> dict[str, Any]:
     raw_path = preds_dir / f"{system_name}_{split}_raw_preds.jsonl"
     if not raw_path.exists():
-        raise FileNotFoundError(f"Thiếu file dự đoán Phase 5: {raw_path}")
-    pred_map = {row["id"]: PredictionRecord(**row) for row in load_jsonl(raw_path)}
+        raise FileNotFoundError(f"Thiếu file dự đoán: {raw_path}")
+    bench_map = {x["id"]: x for x in load_jsonl(BENCH_DIR / f"{split}.jsonl")}
+    recovered_cnt = 0
+    pred_map: dict[str, PredictionRecord] = {}
+    for row in load_jsonl(raw_path):
+        was_clipped = str(row.get("answer_text") or "").lstrip().startswith("{")
+        fixed = _recover_row_if_truncated(
+            row, bench_map[row["id"]], system_name, kb=kb, qu=qu, ext=ext, verifier=verifier
+        )
+        if was_clipped and fixed is not row:
+            recovered_cnt += 1
+        pred_map[fixed["id"]] = PredictionRecord(**fixed)
 
     return run_evaluation(
         system_name=system_name,
         predict_fn=lambda it: pred_map[it["id"]],
         split=split,
         log_mlflow=log_mlflow,
-        extra_params={"execution_mode": "kaggle_dual_t4_vllm_phase5"},
+        extra_params={
+            "execution_mode": "kaggle_dual_t4_vllm_phase5",
+            "truncated_json_recovered": recovered_cnt,
+        },
     )
 
 
@@ -121,7 +275,7 @@ def write_category_breakdown_csv(out_path: Path) -> None:
                         s,
                         "category",
                         cat,
-                        vals["count"],
+                        vals["num_samples"],
                         vals["recall@5"],
                         vals["temporal_accuracy"],
                         vals["condition_coverage"],
@@ -135,7 +289,7 @@ def write_category_breakdown_csv(out_path: Path) -> None:
                     s,
                     "subset",
                     "underspecified",
-                    un["count"],
+                    un["num_samples"],
                     un["recall@5"],
                     un["temporal_accuracy"],
                     un["condition_coverage"],
@@ -260,7 +414,7 @@ def write_phase5_markdown_report(stats: dict[str, Any], out_path: Path) -> None:
 
     def _sig_mark(comp_key: str, metric: str) -> str:
         s = stats.get(comp_key, {}).get(metric, {}).get("significance", "")
-        return f" {s}" if s and s != "ns" else ""
+        return f" <sup>{s}</sup>" if s and s != "ns" else ""
 
     lines = [
         "# BÁO CÁO THỰC NGHIỆM TOÀN DIỆN, ABLATION STUDY & KIỂM ĐỊNH THỐNG KÊ (PHASE 5 — GATE 5)",
@@ -346,7 +500,7 @@ def write_phase5_markdown_report(stats: dict[str, Any], out_path: Path) -> None:
         st = comp[m]
         lines.append(
             f"| `{m}` | {_p(st['mean_a'])} | {_p(st['mean_b'])} | **{st['delta']*100:+.2f}%** | "
-            f"[{st['ci95_low']*100:+.2f}%, {st['ci95_high']*100:+.2f}%] | {st['p_value']:.5f} | **{st['significance']}** |"
+            f"[{st['ci95_low']*100:+.2f}%, {st['ci95_high']*100:+.2f}%] | {st['p_value']:.5f} | `{st['significance']}` |"
         )
 
     lines.extend(
@@ -375,21 +529,46 @@ def write_phase5_markdown_report(stats: dict[str, Any], out_path: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Score Phase 5 M5 + Ablations, log MLflow, run Bootstrap & export report")
     parser.add_argument("--preds-dir", type=Path, required=True)
+    parser.add_argument("--baselines-dir", type=Path, default=None, help="Tùy chọn: chấm lại đồng nhất M1–M4 cùng bộ khôi phục JSON")
     parser.add_argument("--no-mlflow", action="store_true")
     args = parser.parse_args()
+
+    kb = OntologyKnowledgeBase()
+    qu = QueryUnderstandingModule(llm_client=None, use_llm=False)
+    ext = ConditionExtractor(ontology_kb=kb, strategy="graph_guided")
+    verifier = ConditionVerifier(llm_client=None)
+
+    # 0. Nếu truyền --baselines-dir, chấm lại công bằng M1–M4 với cùng trình khôi phục JSON bị cắt cụt
+    if args.baselines_dir is not None and args.baselines_dir.exists():
+        for split in ("dev", "test"):
+            for sys_name in ("M1_naive_rag", "M2_hybrid_rag", "M3_graph_rag", "M4_temporal_rag"):
+                res = score_raw_file(
+                    args.baselines_dir, sys_name, split, log_mlflow=not args.no_mlflow,
+                    kb=kb, qu=qu, ext=ext, verifier=verifier,
+                )
+                ov = res["summary"]["overall"]
+                print(
+                    f"[OK] {sys_name:22s} ({split:4s}) | R@5={ov['recall@5']:.3f} | "
+                    f"Temp={ov['temporal_accuracy']:.3f} | Cond={ov['condition_coverage']:.3f} | "
+                    f"Exc={ov['exception_coverage']:.3f} | Ans={ov['answer_accuracy']:.3f} | "
+                    f"Faith={ov['faithfulness']:.3f}"
+                )
 
     # 1. Score M5 dev + test and all 5 Ablations on test
     targets = [("M5_ct_legalrag", "dev"), ("M5_ct_legalrag", "test")] + [
         (sys_name, "test") for sys_name in ABLATION_SYSTEMS if sys_name != "M5_ct_legalrag"
     ]
     for sys_name, split in targets:
-        res = score_raw_file(args.preds_dir, sys_name, split, log_mlflow=not args.no_mlflow)
+        res = score_raw_file(
+            args.preds_dir, sys_name, split, log_mlflow=not args.no_mlflow,
+            kb=kb, qu=qu, ext=ext, verifier=verifier,
+        )
         ov = res["summary"]["overall"]
         print(
             f"[OK] {sys_name:22s} ({split:4s}) | R@5={ov['recall@5']:.3f} | "
             f"Temp={ov['temporal_accuracy']:.3f} | Cond={ov['condition_coverage']:.3f} | "
             f"Exc={ov['exception_coverage']:.3f} | Ans={ov['answer_accuracy']:.3f} | "
-            f"MLflow={res['mlflow_run_id']}"
+            f"Faith={ov['faithfulness']:.3f}"
         )
 
     # 2. Export CSV tables, statistical tests, blinded human eval sheet, and Phase 5 report
