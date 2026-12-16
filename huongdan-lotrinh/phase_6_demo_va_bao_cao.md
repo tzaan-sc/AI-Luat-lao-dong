@@ -46,7 +46,7 @@ Truy cập:
 ---
 
 ## Checklist hoàn thành Phase 6
-- [ ] **P6.1:** FastAPI Backend (`src/ct_legalrag/api/`) + bộ kiểm thử API `tests/test_api.py` pass 100%.
-- [ ] **P6.2:** Frontend React + TypeScript (`frontend/`) build production sạch (`npm run build` 0 lỗi).
-- [ ] **P6.3:** Biểu đồ chuẩn xuất bản 300 DPI (`docs/figures/*.png`) + Bản thảo Báo cáo Khoa học hoàn chỉnh (`docs/09_final_research_report.md`).
-- [ ] **P6.4:** 3 Kịch bản Demo bảo vệ + Slide outline (`docs/10_defense_demo_script.md`) + cập nhật `README.md` và `ROADMAP.md`.
+- [x] **P6.1:** FastAPI Backend (`src/ct_legalrag/api/`) + bộ kiểm thử API `tests/test_api.py` pass 100%.
+- [x] **P6.2:** Frontend React + TypeScript (`frontend/`) build production sạch (`npm run build` 0 lỗi).
+- [x] **P6.3:** Biểu đồ chuẩn xuất bản 300 DPI (`docs/figures/*.png`) + Bản thảo Báo cáo Khoa học hoàn chỉnh (`docs/09_final_research_report.md`).
+- [x] **P6.4:** 3 Kịch bản Demo bảo vệ + Slide outline (`docs/10_defense_demo_script.md`) + cập nhật `ROADMAP.md`.

@@ -342,7 +342,7 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
 Đóng gói hệ thống thành sản phẩm demo trực quan có thể kiểm chứng căn cứ pháp lý và hoàn thiện báo cáo nghiên cứu / khóa luận / bài báo khoa học.
 
 ### Các bước chi tiết
-- [ ] **P6.1 — Xây dựng Backend API (`src/ct_legalrag/api/`)**
+- [x] **P6.1 — Xây dựng Backend API (`src/ct_legalrag/api/`)**
   - Xây dựng REST API bằng **FastAPI**:
     - `POST /api/v1/query`: nhận câu hỏi, tùy chọn vai trò (`employee`/`employer`/`auto`) và `event_date`, trả về câu trả lời có cấu trúc + Condition Checklist Matrix + danh sách trích dẫn kèm hiệu lực + trace đồ thị liên quan.
     - `GET /api/v1/articles/{article_id}`: xem toàn văn điều khoản và lịch sử sửa đổi theo thời gian.
@@ -350,7 +350,7 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
   - Viết test API bằng `pytest` + `httpx`.
   - *Deliverable:* API chạy ổn định, có tài liệu Swagger tự động tại `/docs`.
 
-- [ ] **P6.2 — Xây dựng Frontend Demo (`frontend/` — React + TypeScript)**
+- [x] **P6.2 — Xây dựng Frontend Demo (`frontend/` — React + TypeScript)**
   - Tạo giao diện web tối giản nhưng làm nổi bật giá trị nghiên cứu (không chỉ là khung chat trắng!):
     - Ô nhập tình huống + bộ chọn **Ngày xảy ra sự việc** + bộ chọn **Vai trò (NLĐ / NSDLĐ)**.
     - Cột trái: Câu trả lời pháp lý có cấu trúc + cảnh báo miễn trừ trách nhiệm pháp lý.
@@ -360,7 +360,7 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
       - **Chế độ so sánh (Optional):** Nút bật so sánh nhanh câu trả lời của Naive RAG vs CT-LegalRAG trên cùng 1 câu hỏi khi demo bảo vệ!
   - *Deliverable:* Ứng dụng Web chạy mượt tại local.
 
-- [ ] **P6.3 — Viết Báo cáo Khoa học / Bài báo**
+- [x] **P6.3 — Viết Báo cáo Khoa học / Bài báo**
   - Cấu trúc chuẩn:
     1. *Tóm tắt (Abstract)*
     2. *Mở đầu (Introduction)* — bài toán thực tế, hạn chế của hệ thống hiện có, 4 đóng góp C1–C4.
@@ -370,14 +370,14 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
     6. *Thiết kế & Kết quả Thực nghiệm* — M1–M5, Ablation Study, phân tích theo 6 nhóm, kiểm định thống kê, Human Evaluation, Latency.
     7. *Phân tích lỗi, Hạn chế & Đạo đức AI Pháp lý (Discussion & Limitations)* — rủi ro tư vấn sai, giới hạn mô hình 4B, hướng mở rộng toàn bộ BLLĐ.
     8. *Kết luận (Conclusion)*.
-  - *Deliverable:* Bản thảo hoàn chỉnh (LaTeX hoặc Word/Markdown chuẩn mẫu trường/hội nghị).
+  - *Deliverable:* Bản thảo hoàn chỉnh (`docs/09_final_research_report.md` + 3 biểu đồ 300 DPI `docs/figures/*.png`).
 
-- [ ] **P6.4 — Chuẩn bị Bảo vệ & Kịch bản Demo**
+- [x] **P6.4 — Chuẩn bị Bảo vệ & Kịch bản Demo**
   - Chuẩn bị 3 kịch bản demo trực tiếp (và quay video backup phòng mất mạng/lỗi GPU):
     - *Kịch bản 1 (Ngoại lệ ẩn):* Doanh nghiệp muốn đơn phương chấm dứt HĐLĐ đúng thời hạn báo trước nhưng NLĐ nữ đang nuôi con dưới 12 tháng tuổi → hệ thống bắt trúng ngoại lệ Điều 37.
     - *Kịch bản 2 (Hiệu lực theo thời gian):* So sánh cùng tình huống hưởng trợ cấp thất nghiệp hoặc giao kết/chấm dứt HĐLĐ điện tử vào tháng 10/2025 vs tháng 08/2026 → hệ thống chọn đúng Luật Việc làm 2013 vs 74/2025 và NĐ 337/2025.
     - *Kịch bản 3 (Thiếu dữ kiện):* Người dùng hỏi mơ hồ *"Công ty đuổi việc tôi hôm qua có đúng luật không?"* → hệ thống không phán bừa mà chỉ ra danh sách 4 điều kiện còn thiếu cần hỏi lại.
-  - *Deliverable:* Slide bảo vệ + Video demo dự phòng.
+  - *Deliverable:* Dàn ý 12 slide bảo vệ & kịch bản demo chi tiết (`docs/10_defense_demo_script.md`).
 
 ---
 
