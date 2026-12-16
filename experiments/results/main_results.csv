@@ -1,0 +1,6 @@
+﻿system,recall@5,recall@10,mrr,temporal_accuracy,citation_f1,hallucinated_citation_rate,condition_coverage,exception_coverage,answer_accuracy,faithfulness,latency_sec
+M1_naive_rag,0.542,0.6238,0.5936,0.7771,0.4635,0.0177,0.786,0.7018,0.5367,0.784,68.76
+M2_hybrid_rag,0.6391,0.7408,0.6628,0.7734,0.5491,0.0078,0.8018,0.8158,0.5367,0.8255,78.8407
+M3_graph_rag,0.6438,0.7532,0.6617,0.7789,0.5481,0.0072,0.786,0.7632,0.5333,0.8333,79.7932
+M4_temporal_rag,0.706,0.799,0.8262,0.9898,0.64,0.0086,0.8367,0.8158,0.5433,0.8366,79.9391
+M5_ct_legalrag,0.7672,0.8427,0.8407,0.9944,0.6435,0.0,0.9459,0.9035,0.64,0.8055,128.3734
