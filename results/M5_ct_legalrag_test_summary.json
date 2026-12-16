@@ -1,7 +1,7 @@
 {
   "system_name": "M5_ct_legalrag",
   "split": "test",
-  "git_commit": "8ddf18d",
+  "git_commit": "c30f500",
   "params": {
     "execution_mode": "kaggle_dual_t4_vllm_phase5",
     "truncated_json_recovered": 77
