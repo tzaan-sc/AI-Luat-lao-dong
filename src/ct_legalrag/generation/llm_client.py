@@ -20,8 +20,53 @@ def strip_qwen_think(text: str) -> str:
     return THINK_BLOCK_RE.sub("", text or "").strip()
 
 
+def _recover_truncated_json(text: str) -> dict[str, Any]:
+    """Khôi phục các trường hoàn chỉnh từ JSON bị cắt cụt do chạm `max_tokens`."""
+    idx = text.find("{")
+    if idx == -1:
+        return {}
+    s = text[idx:]
+    recovered: dict[str, Any] = {}
+
+    for key in ("preliminary_verdict", "predicted_verdict"):
+        m = re.search(rf'"{key}"\s*:\s*"([A-Z_]+)"', s)
+        if m:
+            recovered[key] = m.group(1)
+
+    m_cits = re.search(r'"cited_unit_ids"\s*:\s*\[([^\]]*)\]', s, flags=re.S)
+    if m_cits:
+        recovered["cited_unit_ids"] = re.findall(r'"([^"]+)"', m_cits.group(1))
+
+    for arr_key in ("checked_conditions", "checked_exceptions"):
+        m_arr = re.search(rf'"{arr_key}"\s*:\s*\[(.*?)(?:\]\s*,|\Z)', s, flags=re.S)
+        if m_arr:
+            objs: list[dict[str, Any]] = []
+            for om in re.finditer(r"\{[^{}]+\}", m_arr.group(1)):
+                try:
+                    item = json.loads(om.group(0))
+                    if isinstance(item, dict):
+                        objs.append(item)
+                except json.JSONDecodeError:
+                    continue
+            if objs:
+                recovered[arr_key] = objs
+
+    m_mq = re.search(r'"missing_info_questions"\s*:\s*\[([^\]]*)\]', s, flags=re.S)
+    if m_mq:
+        recovered["missing_info_questions"] = re.findall(r'"([^"]+)"', m_mq.group(1))
+
+    m_ans = re.search(r'"answer_text"\s*:\s*"(.*)', s, flags=re.S)
+    if m_ans:
+        val = re.sub(r'"\s*\}\s*$', "", m_ans.group(1))
+        val = val.replace("\\n", "\n").replace('\\"', '"').strip()
+        if len(val) > 20:
+            recovered["answer_text"] = val
+
+    return recovered
+
+
 def extract_json_object(raw_text: str) -> dict[str, Any]:
-    """Parse JSON an toàn từ phản hồi LLM (chịu lỗi markdown fence hoặc text bọc ngoài)."""
+    """Parse JSON an toàn từ phản hồi LLM (chịu markdown fence, text bọc ngoài và JSON bị cắt cụt)."""
     cleaned = strip_qwen_think(raw_text)
     if not cleaned:
         return {}
@@ -50,7 +95,8 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
                 return obj
         except json.JSONDecodeError:
             pass
-    return {}
+
+    return _recover_truncated_json(cleaned)
 
 
 class UnifiedKaggleAIClient:

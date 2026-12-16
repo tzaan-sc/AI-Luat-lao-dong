@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ct_legalrag.evaluation.stats import extract_paired_metric_vectors, paired_bootstrap_test
+from ct_legalrag.generation.llm_client import extract_json_object
 from ct_legalrag.reasoning.verifier import enforce_answer_consistency
 
 
@@ -41,3 +42,17 @@ def test_enforce_answer_consistency_prepends_banner_on_override() -> None:
     )
     assert "CHƯA ĐỦ DỮ KIỆN" in out
     assert "Loại hợp đồng lao động là gì?" in out
+
+
+def test_extract_json_object_recovers_truncated_json() -> None:
+    clipped = (
+        '{\n  "preliminary_verdict": "ILLEGAL",\n'
+        '  "cited_unit_ids": ["45-2019-QH14:v2021:Art37:Cl3"],\n'
+        '  "checked_conditions": [{"condition_id": "C_ER_LEGAL_GROUND", "status": "SATISFIED", "citation": "45-2019-QH14:v2021:Art36:Cl1"}],\n'
+        '  "checked_exceptions": [{"exception_id": "E_MATERNITY_AND_CHILD_UNDER_12M", "status": "TRIGGERED_VIOLATED", "citation": "45-2019-QH14:v2021:Art37:Cl3"}, {"exception_id": "E_CUT'
+    )
+    parsed = extract_json_object(clipped)
+    assert parsed["preliminary_verdict"] == "ILLEGAL"
+    assert parsed["cited_unit_ids"] == ["45-2019-QH14:v2021:Art37:Cl3"]
+    assert len(parsed["checked_conditions"]) == 1
+    assert parsed["checked_exceptions"][0]["status"] == "TRIGGERED_VIOLATED"
