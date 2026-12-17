@@ -7,25 +7,35 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+class HistoryTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class QueryRequest(BaseModel):
-    query: str = Field(..., min_length=5, description="Câu hỏi tình huống pháp luật lao động")
+    query: str = Field(..., min_length=2, description="Câu hỏi tình huống pháp luật lao động")
     actor_role: Literal["auto", "employee", "employer", "both"] = "auto"
     event_date: str | None = Field(
         default=None,
         description="Ngày xảy ra sự việc định dạng YYYY-MM-DD (để trống sẽ tự trích xuất)",
     )
+    conversation_history: list[HistoryTurn] = Field(
+        default_factory=list,
+        description="Lịch sử trao đổi trong cùng phiên tư vấn để hỗ trợ hỏi đáp nối tiếp",
+    )
     compare_naive: bool = Field(
         default=False,
-        description="Bật đối chiếu song song với M1 Naive RAG (không lọc thời gian, không kiểm chứng điều kiện)",
+        description="Bật đối chiếu song song với M1 Naive RAG (tùy chọn học thuật)",
     )
     use_llm: bool = Field(
         default=True,
-        description="Dùng LLM endpoint trong .env nếu sẵn sàng; tự động fallback sang Offline Verified Mode nếu LLM tắt",
+        description="Dùng LLM endpoint trong .env nếu sẵn sàng; tự động fallback sang chế độ kiểm chứng cục bộ",
     )
 
 
 class CitationDetail(BaseModel):
     unit_id: str
+    display_label: str = ""
     doc_code: str
     doc_title: str = ""
     version_tag: str
@@ -146,3 +156,35 @@ class DemoScenarioItem(BaseModel):
 class BenchmarkResultsResponse(BaseModel):
     main_table: list[dict[str, Any]] = Field(default_factory=list)
     ablation_table: list[dict[str, Any]] = Field(default_factory=list)
+    chunking_table: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class DocumentSummaryItem(BaseModel):
+    doc_code: str
+    title: str
+    doc_type: str = ""
+    effective_from: str = ""
+    effective_to: str | None = None
+    status: str = "active"
+    article_count: int = 0
+    unit_count: int = 0
+
+
+class ArticleSearchHit(BaseModel):
+    unit_id: str
+    display_label: str
+    doc_code: str
+    doc_title: str
+    version_tag: str
+    hierarchy_level: str
+    article_number: str = ""
+    effective_from: str
+    effective_to: str | None = None
+    status: str = "active"
+    context_header: str = ""
+    excerpt: str = ""
+
+
+class ArticleSearchResponse(BaseModel):
+    total: int
+    items: list[ArticleSearchHit] = Field(default_factory=list)

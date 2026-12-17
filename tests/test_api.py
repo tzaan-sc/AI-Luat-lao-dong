@@ -87,3 +87,30 @@ def test_api_article_detail_and_version_history() -> None:
 
     r404 = client.get("/api/v1/articles/NON_EXISTENT:v1:Art999")
     assert r404.status_code == 404
+
+
+def test_api_statute_library_and_multiturn_followup() -> None:
+    docs = client.get("/api/v1/documents")
+    assert docs.status_code == 200
+    assert len(docs.json()) >= 6
+
+    search = client.get("/api/v1/articles", params={"q": "thai sản con thứ hai", "event_date": "2026-08-01", "level": "all"})
+    assert search.status_code == 200
+    payload = search.json()
+    assert payload["total"] >= 1
+    assert any("Art139" in it["unit_id"] for it in payload["items"])
+
+    # Hỏi đáp nối tiếp: lượt 1 mơ hồ -> lượt 2 bổ sung đang nuôi con 6 tháng tuổi -> ILLEGAL
+    followup = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Tôi ký hợp đồng 24 tháng và hiện đang nuôi con 06 tháng tuổi.",
+            "event_date": "2026-05-10",
+            "conversation_history": [
+                {"role": "user", "content": "Hôm qua công ty gửi thông báo báo trước 15 ngày rồi cho tôi nghỉ việc. Công ty làm như vậy có đúng luật không?"}
+            ],
+            "use_llm": False,
+        },
+    )
+    assert followup.status_code == 200
+    assert followup.json()["predicted_verdict"] == "ILLEGAL"

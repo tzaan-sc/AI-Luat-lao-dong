@@ -13,8 +13,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ct_legalrag.api.schemas import (
     ArticleDetailResponse,
+    ArticleSearchResponse,
     BenchmarkResultsResponse,
     DemoScenarioItem,
+    DocumentSummaryItem,
     HealthResponse,
     QueryRequest,
     QueryResponse,
@@ -57,6 +59,28 @@ def get_benchmark_results() -> BenchmarkResultsResponse:
 @app.post("/api/v1/query", response_model=QueryResponse, tags=["Legal QA"])
 def query_legal_qa(req: QueryRequest) -> QueryResponse:
     return get_service().query(req)
+
+
+@app.get("/api/v1/documents", response_model=list[DocumentSummaryItem], tags=["Legal Corpus"])
+def list_legal_documents() -> list[DocumentSummaryItem]:
+    return get_service().list_documents()
+
+
+@app.get("/api/v1/articles", response_model=ArticleSearchResponse, tags=["Legal Corpus"])
+def search_legal_articles(
+    q: str = "",
+    doc_code: str | None = None,
+    event_date: str | None = None,
+    level: str = "Article",
+    limit: int = 30,
+) -> ArticleSearchResponse:
+    return get_service().search_articles(
+        q=q,
+        doc_code=doc_code,
+        event_date=event_date,
+        level=level,
+        limit=max(1, min(limit, 100)),
+    )
 
 
 @app.get("/api/v1/articles/{unit_id:path}", response_model=ArticleDetailResponse, tags=["Legal Corpus"])

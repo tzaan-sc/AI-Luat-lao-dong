@@ -22,11 +22,14 @@ from qdrant_client import QdrantClient
 
 from ct_legalrag.api.schemas import (
     ArticleDetailResponse,
+    ArticleSearchHit,
+    ArticleSearchResponse,
     ArticleVersionSummary,
     BenchmarkResultsResponse,
     CitationDetail,
     ConditionCheckItem,
     DemoScenarioItem,
+    DocumentSummaryItem,
     ExceptionCheckItem,
     GraphTraceEdge,
     HealthResponse,
@@ -106,6 +109,34 @@ DEMO_SCENARIOS: list[DemoScenarioItem] = [
 ]
 
 
+DOC_SHORT_NAMES: dict[str, str] = {
+    "45-2019-QH14": "Bộ luật Lao động 2019",
+    "18-VBHN-VPQH": "BLLĐ Hợp nhất 2026",
+    "145-2020-ND-CP": "Nghị định 145/2020/NĐ-CP",
+    "74-2025-QH15": "Luật Việc làm 2025",
+    "38-2013-QH13": "Luật Việc làm 2013",
+    "337-2025-ND-CP": "Nghị định 337/2025/NĐ-CP",
+    "10-2012-QH13": "Bộ luật Lao động 2012",
+}
+
+
+def format_unit_display_label(unit_id: str, doc_code: str = "") -> str:
+    """Chuyển `45-2019-QH14:v2021:Art37:Cl3:Pta` -> `Điểm a Khoản 3 Điều 37 — Bộ luật Lao động 2019`."""
+    parts = unit_id.split(":")
+    dc = doc_code or (parts[0] if parts else "")
+    doc_vi = DOC_SHORT_NAMES.get(dc, dc)
+    art = cl = pt = ""
+    for p in parts[2:]:
+        if p.startswith("Art"):
+            art = f"Điều {p[3:].lstrip('0') or '0'}"
+        elif p.startswith("Cl"):
+            cl = f"Khoản {p[2:]}"
+        elif p.startswith("Pt"):
+            pt = f"Điểm {p[2:]}"
+    loc = " ".join(x for x in (pt, cl, art) if x)
+    return f"{loc} — {doc_vi}" if loc else doc_vi
+
+
 def _is_valid_at(unit: dict[str, Any], dt: str | None) -> bool:
     if not dt:
         return True
@@ -172,6 +203,7 @@ class LegalRAGService:
         is_valid = any(_is_valid_at(u, dt) for dt in allowed_dates) if allowed_dates else True
         return CitationDetail(
             unit_id=unit_id,
+            display_label=format_unit_display_label(unit_id, u.get("doc_code", "")),
             doc_code=u.get("doc_code", ""),
             doc_title=self.doc_titles.get(u.get("doc_code", ""), u.get("doc_code", "")),
             version_tag=u.get("version_tag", ""),
@@ -397,17 +429,77 @@ class LegalRAGService:
             temporal_warnings=warnings,
         )
 
+    def _compose_effective_query(self, req: QueryRequest) -> str:
+        """Gộp ngữ cảnh các câu hỏi trước của người dùng trong cùng phiên để trả lời nối tiếp tự nhiên."""
+        prev_user_msgs = [
+            t.content.strip()
+            for t in req.conversation_history[-6:]
+            if t.role == "user" and t.content.strip()
+        ]
+        if not prev_user_msgs:
+            return req.query.strip()
+        return "\n".join(prev_user_msgs[-2:] + [req.query.strip()])
+
+    def _render_natural_legal_memo(
+        self,
+        analysis: QueryAnalysis,
+        matrix: ConditionEvidenceMatrix,
+        cited_ids: list[str],
+    ) -> str:
+        """Viết bản phân tích pháp lý tự nhiên, dễ đọc cho người dùng cuối (không hiển thị mã máy khô cứng)."""
+        verdict_intro = {
+            "LEGAL": "Căn cứ các dữ kiện bạn cung cấp và quy định pháp luật đang có hiệu lực, tình huống này **đáp ứng điều kiện pháp luật**.",
+            "ILLEGAL": "Căn cứ các dữ kiện bạn cung cấp và quy định pháp luật đang có hiệu lực, hành vi/quyết định này **không đúng quy định pháp luật (trái pháp luật)**.",
+            "CONDITIONAL_NEED_INFO": "Hiện **chưa đủ thông tin bắt buộc** để kết luận dứt khoát đúng hay trái pháp luật. Bạn vui lòng bổ sung thêm một số chi tiết ở mục câu hỏi làm rõ bên dưới để tôi thẩm định chính xác nhất.",
+            "FACTUAL_EXPLANATION": "Dưới đây là quy định pháp luật lao động áp dụng trực tiếp cho nội dung bạn đang quan tâm:",
+        }[matrix.consistent_verdict]
+
+        date_line = (
+            f"Đối chiếu hiệu lực giữa hai mốc **{analysis.comparison_date}** và **{analysis.event_date}**."
+            if analysis.comparison_date
+            else f"Áp dụng theo hệ thống văn bản pháp luật còn hiệu lực tại ngày **{analysis.event_date}**."
+        )
+
+        sections: list[str] = [verdict_intro, "", f"• **Mốc pháp lý áp dụng:** {date_line}"]
+
+        active_conds = [c for c in matrix.conditions if c.status != "NOT_APPLICABLE"]
+        if active_conds:
+            sections.append("\n**1. Phân tích các điều kiện pháp lý trọng tâm**")
+            for c in active_conds:
+                cit_txt = f" *({format_unit_display_label(c.citation)})*" if c.citation else ""
+                sections.append(f"- **{c.description}**{cit_txt}: {c.rationale}")
+
+        active_excs = [e for e in matrix.exceptions if e.status != "NOT_APPLICABLE"]
+        if active_excs:
+            sections.append("\n**2. Rà soát ngoại lệ & trường hợp bảo vệ đặc biệt**")
+            for e in active_excs:
+                cit_txt = f" *({format_unit_display_label(e.citation)})*" if e.citation else ""
+                sections.append(f"- **{e.description}**{cit_txt}: {e.rationale}")
+
+        if cited_ids:
+            sections.append("\n**3. Trích yếu quy định áp dụng trực tiếp**")
+            for uid in cited_ids[:3]:
+                u = self.kb.unit_map.get(uid)
+                if not u:
+                    continue
+                label = format_unit_display_label(uid, u.get("doc_code", ""))
+                snippet = (u.get("text") or "").strip().replace("\n", " ")[:280]
+                sections.append(f"- **{label}:** \"{snippet}...\"")
+
+        return "\n".join(sections)
+
     def query(self, req: QueryRequest) -> QueryResponse:
         t0 = time.perf_counter()
-        analysis = self.qu.analyze(req.query)
+        effective_query = self._compose_effective_query(req)
+        analysis = self.qu.analyze(effective_query)
         if req.actor_role != "auto":
             analysis.actor_role = req.actor_role  # type: ignore[assignment]
         if req.event_date and re.fullmatch(r"20\d{2}-\d{2}-\d{2}", req.event_date):
             analysis.event_date = req.event_date
             analysis.is_date_explicit = True
 
-        plan = self.ext.decompose(req.query, analysis)
-        bundle = self.retriever.retrieve(req.query, analysis, plan)
+        plan = self.ext.decompose(effective_query, analysis)
+        bundle = self.retriever.retrieve(effective_query, analysis, plan)
         bundle, rounds_run, added_uids = self.verifier.run_corrective_retrieval(
             plan, bundle, analysis, self.retriever
         )
@@ -425,7 +517,7 @@ class LegalRAGService:
         if req.use_llm and self._check_llm_reachable():
             try:
                 ai = UnifiedKaggleAIClient(self.settings)
-                user_prompt = self.verifier.build_verifier_prompt(req.query, analysis, plan, bundle)
+                user_prompt = self.verifier.build_verifier_prompt(effective_query, analysis, plan, bundle)
                 res = ai.chat_json(
                     SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE,
                     user_prompt,
@@ -466,26 +558,26 @@ class LegalRAGService:
                         cited_unit_ids=cited_ids,
                     )
                 else:
-                    answer_text = render_deterministic_answer(analysis, matrix, cited_ids)
+                    answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
                 mode = "live_llm"
             except Exception:
-                matrix = self._build_offline_verified_matrix(req.query, analysis, plan, bundle)
+                matrix = self._build_offline_verified_matrix(effective_query, analysis, plan, bundle)
                 cited_ids = sanitize_citations(
                     [], ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
                 )
-                answer_text = render_deterministic_answer(analysis, matrix, cited_ids)
+                answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
         else:
-            matrix = self._build_offline_verified_matrix(req.query, analysis, plan, bundle)
+            matrix = self._build_offline_verified_matrix(effective_query, analysis, plan, bundle)
             cited_ids = sanitize_citations(
                 [], ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
             )
-            answer_text = render_deterministic_answer(analysis, matrix, cited_ids)
+            answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
 
         citations = [
             cd for uid in cited_ids if (cd := self._to_citation_detail(uid, allowed_dates)) is not None
         ]
         trace = self._collect_graph_trace(cited_ids or ret_uids[:6])
-        naive_cmp = self._run_naive_comparison(req.query, allowed_dates) if req.compare_naive else None
+        naive_cmp = self._run_naive_comparison(effective_query, allowed_dates) if req.compare_naive else None
 
         return QueryResponse(
             query=req.query,
@@ -623,6 +715,85 @@ class LegalRAGService:
             services=services,
         )
 
+    def list_documents(self) -> list[DocumentSummaryItem]:
+        """Trả về danh sách các văn bản pháp luật trong Kho văn bản (kèm số Điều & trạng thái hiệu lực)."""
+        unit_counts: dict[str, int] = defaultdict(int)
+        art_counts: dict[str, int] = defaultdict(int)
+        doc_meta: dict[str, dict[str, Any]] = {}
+        for u in self.kb.unit_map.values():
+            dc = u["doc_code"]
+            unit_counts[dc] += 1
+            if u.get("hierarchy_level") == "Article":
+                art_counts[dc] += 1
+            if dc not in doc_meta:
+                doc_meta[dc] = u
+
+        items: list[DocumentSummaryItem] = []
+        for dc, u in sorted(doc_meta.items(), key=lambda kv: kv[1].get("effective_from", ""), reverse=True):
+            items.append(
+                DocumentSummaryItem(
+                    doc_code=dc,
+                    title=DOC_SHORT_NAMES.get(dc, u.get("doc_title") or dc),
+                    doc_type=u.get("doc_type", ""),
+                    effective_from=u.get("effective_from", ""),
+                    effective_to=u.get("effective_to"),
+                    status="repealed" if u.get("effective_to") and u["effective_to"] < "2026-01-01" else "active",
+                    article_count=art_counts[dc],
+                    unit_count=unit_counts[dc],
+                )
+            )
+        return items
+
+    def search_articles(
+        self,
+        *,
+        q: str = "",
+        doc_code: str | None = None,
+        event_date: str | None = None,
+        level: str | None = "Article",
+        limit: int = 30,
+    ) -> ArticleSearchResponse:
+        """Tra cứu toàn văn Kho văn bản luật (BM25 + lọc theo văn bản, cấp độ và ngày hiệu lực)."""
+        query_clean = (q or "").strip()
+        dt = event_date if (event_date and re.fullmatch(r"20\d{2}-\d{2}-\d{2}", event_date)) else None
+
+        if query_clean:
+            raw_hits = self.bm25.search(query_clean, top_k=min(200, max(limit * 4, 60)), event_date=dt)
+            pool = [self.kb.unit_map[h["unit_id"]] for h in raw_hits if h["unit_id"] in self.kb.unit_map]
+        else:
+            pool = [
+                u
+                for u in self.kb.unit_map.values()
+                if (dt is None or _is_valid_at(u, dt))
+            ]
+            pool.sort(key=lambda u: (u["doc_code"], int(re.sub(r"\D", "", str(u.get("article_number") or "0")) or 0), u["unit_id"]))
+
+        filtered = [
+            u
+            for u in pool
+            if (not doc_code or u["doc_code"] == doc_code)
+            and (not level or level == "all" or u.get("hierarchy_level") == level)
+        ]
+
+        hits = [
+            ArticleSearchHit(
+                unit_id=u["unit_id"],
+                display_label=format_unit_display_label(u["unit_id"], u["doc_code"]),
+                doc_code=u["doc_code"],
+                doc_title=DOC_SHORT_NAMES.get(u["doc_code"], self.doc_titles.get(u["doc_code"], u["doc_code"])),
+                version_tag=u.get("version_tag", ""),
+                hierarchy_level=u.get("hierarchy_level", ""),
+                article_number=str(u.get("article_number") or ""),
+                effective_from=u.get("effective_from", ""),
+                effective_to=u.get("effective_to"),
+                status=u.get("status", "active"),
+                context_header=u.get("context_header") or "",
+                excerpt=(u.get("text") or "").strip()[:300],
+            )
+            for u in filtered[:limit]
+        ]
+        return ArticleSearchResponse(total=len(filtered), items=hits)
+
     @staticmethod
     def get_benchmark_results() -> BenchmarkResultsResponse:
         def _read(name: str) -> list[dict[str, Any]]:
@@ -635,6 +806,7 @@ class LegalRAGService:
         return BenchmarkResultsResponse(
             main_table=_read("main_results.csv"),
             ablation_table=_read("ablation_results.csv"),
+            chunking_table=_read("chunking_eval_table.csv"),
         )
 
 
