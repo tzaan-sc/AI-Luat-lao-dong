@@ -38,13 +38,13 @@ flowchart LR
 Loại bỏ nhiễu OCR trong kho văn bản hiện có, đồng bộ đồ thị Neo4j với Ontology 13 sự kiện và bổ sung các văn bản pháp luật giao thoa thường gặp nhất trong thực tế lao động.
 
 ### Các bước chi tiết
-- [ ] **P7.1 — Kiểm định & làm sạch lỗi OCR trên `data/processed/legal_units.jsonl`**
+- [x] **P7.1 — Kiểm định & làm sạch lỗi OCR trên `data/processed/legal_units.jsonl`** *(Hoàn thành: `scripts/clean_ocr_units.py`, `docs/data_ocr_cleanup_log.md`, BM25 đã rebuild)*
   - Viết script `scripts/audit_ocr_quality.py` quét các từ sai dấu / ký tự rác do trích PDF (như `"tô chức"`, `"đông ý"`, `"Í."`, `"ˆ-."` trong NĐ 145/2020) và đối chiếu nguyên văn từ `vbpl.moj.gov.vn` / `congbao.chinhphu.vn`.
   - Sửa sạch văn bản nhưng **giữ nguyên 100% `unit_id`** để không làm gãy bất kỳ tham chiếu benchmark hay đồ thị nào.
   - Tái tạo `data/indexes/bm25_index.pkl` và chạy lại `uv run pytest -q`.
   - *Deliverable:* Báo cáo `docs/data_ocr_cleanup_log.md` + `legal_units.jsonl` & `bm25_index.pkl` sạch lỗi.
 
-- [ ] **P7.2 — Đồng bộ hóa Đồ thị Neo4j & `legal_ontology_nodes.jsonl` lên đầy đủ 13+ sự kiện**
+- [x] **P7.2 — Đồng bộ hóa Đồ thị Neo4j & `legal_ontology_nodes.jsonl` lên đầy đủ 13+ sự kiện** *(Hoàn thành: `4.041` nút / `5.000` cạnh, pass 100% `tests/test_graph.py`)*
   - Chạy lại pipeline sinh node/edge từ `data/processed/legal_ontology_seed.yaml` mới (đã tách `Art122:Cl4` / `Art137:Cl3` khỏi `Art37`, tách `Art70:Cl2 NĐ 145` khỏi `Art122:Cl1`, thêm `overtime_work`, `probation_contract`, `wage_and_salary_payment`, `annual_leave`).
   - Nạp đồng bộ lại vào Neo4j Docker (`scripts/build_graph.py`) và xác minh `tests/test_graph.py` xanh 100%.
   - *Deliverable:* Neo4j, `legal_ontology_nodes.jsonl`, `legal_relations.jsonl` và `legal_ontology_seed.yaml` đồng nhất tuyệt đối.

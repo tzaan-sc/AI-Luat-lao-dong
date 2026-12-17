@@ -397,8 +397,8 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
 > **Lưu ý khoa học:** Giữ nguyên bất biến `data/benchmark/test.jsonl` (150 câu) và kết quả Phase 5; mọi mở rộng dữ liệu/đánh giá V2 được tách riêng.
 
 ### PHASE 7: Làm sạch Dữ liệu gốc, Đồng bộ Đồ thị & Mở rộng Corpus (1 tuần — Ưu tiên P0)
-- [ ] **P7.1 — Làm sạch lỗi OCR trên `legal_units.jsonl`:** Sửa các lỗi dấu PDF (đặc biệt NĐ 145/2020), giữ nguyên 100% `unit_id`, build lại `bm25_index.pkl`.
-- [ ] **P7.2 — Đồng bộ Neo4j lên đầy đủ 13+ sự kiện Ontology:** Chạy lại pipeline đồ thị từ `legal_ontology_seed.yaml` mới nhất, đảm bảo YAML ↔ Neo4j khớp tuyệt đối.
+- [x] **P7.1 — Làm sạch lỗi OCR trên `legal_units.jsonl`:** Đã sửa 3.600+ lỗi dấu PDF trên 841 đơn vị (`145-2020-ND-CP` & `337-2025-ND-CP`), giữ nguyên 100% `unit_id`, xuất báo cáo `docs/data_ocr_cleanup_log.md` và dựng lại `bm25_index.pkl`.
+- [x] **P7.2 — Đồng bộ Neo4j lên đầy đủ 13+ sự kiện Ontology:** Đã tái sinh `4.041` nút / `5.000` cạnh (`0` cạnh mồ côi) từ `legal_ontology_seed.yaml`, nạp Neo4j và pass toàn bộ kiểm chứng Cypher (`tests/test_graph.py`).
 - [ ] **P7.3 — Mở rộng Corpus v2:** Nạp thêm **Luật BHXH 41/2024/QH15**, **NĐ 12/2022/NĐ-CP** (xử phạt hành chính), **NĐ lương tối thiểu vùng hiện hành**, **TT 10/2020/TT-BLĐTBXH**.
 - [ ] **P7.4 — Mở rộng Ontology tranh chấp phổ biến:** Bổ sung kỷ luật khác (Điều 124), tai nạn lao động, hòa giải & thời hiệu khởi kiện (Điều 187–190), xử phạt hành chính.
 
