@@ -114,7 +114,7 @@ events:
   - event_id: "disciplinary_dismissal"
     name_vi: "Xử lý kỷ luật sa thải người lao động"
     actor_role: "employer"
-    description: "NSDLĐ áp dụng hình thức kỷ luật cao nhất là sa thải khi NLĐ vi phạm thuộc các căn cứ tại Điều 125 BLLĐ 2019."
+    description: "NSDLĐ áp dụng hình thức kỷ luật cao nhất là sa thải khi NLĐ vi phạm thuộc các căn cứ tại Điều 125 BLLĐ 2019 (khác hoàn toàn với đơn phương chấm dứt HĐLĐ tại Điều 36–37)."
     conditions:
       - condition_id: "C_DISMISSAL_GROUND"
         priority: 1
@@ -122,13 +122,16 @@ events:
       - condition_id: "C_DISCIPLINARY_PROCEDURE"
         priority: 2
         is_mandatory: true
-      - condition_id: "C_DISCIPLINARY_STATUTE_LIMITATION"
+      - condition_id: "C_DISCIPLINARY_MEETING_PROCEDURE"
         priority: 3
+        is_mandatory: true
+      - condition_id: "C_DISCIPLINARY_STATUTE_LIMITATION"
+        priority: 4
         is_mandatory: true
     exceptions:
       - exception_id: "E_DISCIPLINARY_PROHIBITED_PERIODS"
         priority: 1
-      - exception_id: "E_MATERNITY_AND_CHILD_UNDER_12M"
+      - exception_id: "E_DISCIPLINARY_MATERNITY_PROTECTION"
         priority: 2
       - exception_id: "E_UNION_REPRESENTATIVE_PROTECTION"
         priority: 3
@@ -237,6 +240,59 @@ events:
       - exception_id: "E_ELECTRONIC_FROM_PAPER_CONVERSION"
         priority: 1
 
+  - event_id: "overtime_work"
+    name_vi: "Tổ chức làm thêm giờ, sự đồng ý của NLĐ và giới hạn giờ làm thêm"
+    actor_role: "both"
+    description: "NSDLĐ chỉ được sử dụng NLĐ làm thêm giờ khi có sự đồng ý tự nguyện của NLĐ và bảo đảm giới hạn không quá 50%/ngày, 40 giờ/tháng, 200 giờ/năm (hoặc 300 giờ/năm trong trường hợp luật định), trừ trường hợp đặc biệt tại Điều 108."
+    conditions:
+      - condition_id: "C_OVERTIME_CONSENT"
+        priority: 1
+        is_mandatory: true
+      - condition_id: "C_OVERTIME_HOUR_LIMITS"
+        priority: 2
+        is_mandatory: true
+      - condition_id: "C_OVERTIME_WAGE"
+        priority: 3
+        is_mandatory: false
+    exceptions:
+      - exception_id: "E_OVERTIME_SPECIAL_MANDATORY_ART108"
+        priority: 1
+      - exception_id: "E_OVERTIME_PROHIBITED_MATERNITY"
+        priority: 2
+
+  - event_id: "probation_contract"
+    name_vi: "Thỏa thuận thử việc, thời gian thử việc, tiền lương và hủy bỏ thử việc"
+    actor_role: "both"
+    description: "Điều kiện áp dụng thử việc (không thử việc HĐ < 1 tháng), giới hạn thời gian (180/60/30/6 ngày), lương tối thiểu 85% và quyền hủy bỏ trong thời gian thử việc theo Điều 24–27 BLLĐ 2019."
+    conditions:
+      - condition_id: "C_PROBATION_DURATION_AND_ELIGIBILITY"
+        priority: 1
+        is_mandatory: true
+      - condition_id: "C_PROBATION_WAGE_AND_END"
+        priority: 2
+        is_mandatory: true
+    exceptions: []
+
+  - event_id: "wage_and_salary_payment"
+    name_vi: "Tiền lương, nguyên tắc và kỳ hạn trả lương cho người lao động"
+    actor_role: "both"
+    description: "Nghĩa vụ trả lương trực tiếp, đầy đủ, đúng hạn, không thấp hơn lương tối thiểu, gửi bảng kê lương và quy định chậm trả lương theo Điều 90, 94, 95, 97 BLLĐ 2019."
+    conditions:
+      - condition_id: "C_WAGE_MINIMUM_AND_PAYMENT_PRINCIPLE"
+        priority: 1
+        is_mandatory: true
+    exceptions: []
+
+  - event_id: "annual_leave"
+    name_vi: "Chế độ nghỉ hằng năm và thanh toán tiền lương những ngày chưa nghỉ"
+    actor_role: "employee"
+    description: "Số ngày nghỉ hằng năm (12/14/16 ngày), cộng thêm theo thâm niên và quyền được thanh toán tiền lương những ngày chưa nghỉ khi thôi việc/mất việc làm theo Điều 113 BLLĐ 2019."
+    conditions:
+      - condition_id: "C_ANNUAL_LEAVE_ENTITLEMENT"
+        priority: 1
+        is_mandatory: true
+    exceptions: []
+
 conditions:
   - condition_id: "C_ER_LEGAL_GROUND"
     name_vi: "Căn cứ hợp pháp để NSDLĐ đơn phương chấm dứt HĐLĐ"
@@ -289,13 +345,22 @@ conditions:
       - "10-2012-QH13:v2013:Art126"
 
   - condition_id: "C_DISCIPLINARY_PROCEDURE"
-    name_vi: "Nguyên tắc và trình tự họp xử lý kỷ luật lao động (báo trước 5 ngày làm việc)"
+    name_vi: "Nguyên tắc xử lý kỷ luật lao động (chứng minh lỗi, có đại diện NLĐ, quyền tự bào chữa)"
     category: "procedure"
     is_mandatory: true
-    description: "Chứng minh lỗi của NLĐ, có mặt tổ chức đại diện NLĐ tại cơ sở, NLĐ có quyền tự bào chữa, thông báo họp trước ít nhất 05 ngày làm việc, lập biên bản họp và ban hành quyết định đúng thẩm quyền."
+    description: "NSDLĐ phải chứng minh được lỗi của NLĐ; có sự tham gia của tổ chức đại diện NLĐ tại cơ sở mà NLĐ là thành viên; NLĐ có mặt và có quyền tự bào chữa hoặc nhờ luật sư/tổ chức đại diện bào chữa; việc xử lý kỷ luật phải được ghi thành biên bản (Khoản 1 Điều 122 BLLĐ 2019)."
     governed_by:
       - "45-2019-QH14:v2021:Art122:Cl1"
+
+  - condition_id: "C_DISCIPLINARY_MEETING_PROCEDURE"
+    name_vi: "Trình tự họp xử lý kỷ luật & thông báo trước ít nhất 05 ngày làm việc"
+    category: "procedure"
+    is_mandatory: true
+    description: "Theo Khoản 2 Điều 70 Nghị định 145/2020/NĐ-CP, NSDLĐ phải thông báo nội dung, thời gian, địa điểm cuộc họp xử lý kỷ luật cho các thành phần bắt buộc biết trước ít nhất 05 ngày làm việc trước khi tiến hành họp; lập biên bản thông qua và ban hành quyết định trong thời hiệu."
+    governed_by:
+      - "145-2020-ND-CP:v2021:Art70:Cl2"
       - "145-2020-ND-CP:v2021:Art70"
+      - "145-2020-ND-CP:v2021:Art70:Cl3"
 
   - condition_id: "C_DISCIPLINARY_STATUTE_LIMITATION"
     name_vi: "Thời hiệu xử lý kỷ luật lao động (06 tháng / 12 tháng)"
@@ -446,6 +511,73 @@ conditions:
     governed_by:
       - "337-2025-ND-CP:v2026:Art09:Cl3"
 
+  - condition_id: "C_OVERTIME_CONSENT"
+    name_vi: "Sự đồng ý tự nguyện của người lao động khi tổ chức làm thêm giờ"
+    category: "ground"
+    is_mandatory: true
+    description: "Theo Điểm a Khoản 2 Điều 107 BLLĐ 2019 và Điều 59 Nghị định 145/2020/NĐ-CP, NSDLĐ bắt buộc phải được sự đồng ý của NLĐ về thời gian, địa điểm và công việc làm thêm giờ, trừ các trường hợp đặc biệt tại Điều 108 BLLĐ."
+    governed_by:
+      - "45-2019-QH14:v2021:Art107:Cl2:Pta"
+      - "145-2020-ND-CP:v2021:Art59:Cl1"
+      - "45-2019-QH14:v2021:Art107"
+
+  - condition_id: "C_OVERTIME_HOUR_LIMITS"
+    name_vi: "Giới hạn số giờ làm thêm (≤ 50%/ngày, ≤ 40 giờ/tháng, ≤ 200–300 giờ/năm)"
+    category: "ground"
+    is_mandatory: true
+    description: "Theo Điểm b, c Khoản 2 và Khoản 3 Điều 107 BLLĐ 2019 cùng Điều 60 Nghị định 145/2020/NĐ-CP: tổng số giờ làm thêm không quá 50% số giờ làm việc bình thường trong 01 ngày, không quá 40 giờ trong 01 tháng, không quá 200 giờ trong 01 năm (một số trường hợp đặc thù tối đa 300 giờ/năm)."
+    governed_by:
+      - "45-2019-QH14:v2021:Art107:Cl2:Ptb"
+      - "45-2019-QH14:v2021:Art107:Cl2:Ptc"
+      - "145-2020-ND-CP:v2021:Art60"
+      - "45-2019-QH14:v2021:Art107:Cl3"
+
+  - condition_id: "C_OVERTIME_WAGE"
+    name_vi: "Tiền lương làm thêm giờ (ít nhất 150% / 200% / 300%)"
+    category: "compensation"
+    is_mandatory: false
+    description: "NLĐ làm thêm giờ được trả lương ít nhất bằng 150% (ngày thường), 200% (ngày nghỉ hằng tuần), 300% (ngày nghỉ lễ, tết, nghỉ có hưởng lương) theo Điều 98 BLLĐ 2019."
+    governed_by:
+      - "45-2019-QH14:v2021:Art98:Cl1"
+      - "45-2019-QH14:v2021:Art98"
+
+  - condition_id: "C_PROBATION_DURATION_AND_ELIGIBILITY"
+    name_vi: "Điều kiện áp dụng và thời gian thử việc tối đa (180 / 60 / 30 / 6 ngày)"
+    category: "ground"
+    is_mandatory: true
+    description: "Không áp dụng thử việc với HĐLĐ dưới 01 tháng (Điều 24); chỉ thử việc 01 lần cho 01 công việc và tối đa 180 ngày (quản lý DN), 60 ngày (cao đẳng trở lên), 30 ngày (trung cấp/công nhân kỹ thuật), 06 ngày làm việc (công việc khác) theo Điều 25 BLLĐ 2019."
+    governed_by:
+      - "45-2019-QH14:v2021:Art24"
+      - "45-2019-QH14:v2021:Art25"
+
+  - condition_id: "C_PROBATION_WAGE_AND_END"
+    name_vi: "Tiền lương thử việc (≥ 85%) và quyền hủy bỏ trong thời gian thử việc"
+    category: "compensation"
+    is_mandatory: true
+    description: "Lương thử việc ít nhất bằng 85% mức lương của công việc đó (Điều 26); trong thời gian thử việc, mỗi bên có quyền hủy bỏ hợp đồng thử việc mà không cần báo trước và không phải bồi thường (Điều 27)."
+    governed_by:
+      - "45-2019-QH14:v2021:Art26"
+      - "45-2019-QH14:v2021:Art27"
+
+  - condition_id: "C_WAGE_MINIMUM_AND_PAYMENT_PRINCIPLE"
+    name_vi: "Nguyên tắc trả lương trực tiếp, đầy đủ, đúng hạn và kỳ hạn trả lương"
+    category: "compensation"
+    is_mandatory: true
+    description: "Lương không thấp hơn mức lương tối thiểu (Điều 90); trả trực tiếp, đầy đủ, đúng hạn (Điều 94); gửi bảng kê lương (Điều 95); chậm trả từ 15 ngày trở lên phải đền bù thêm tiền lãi (Điều 97)."
+    governed_by:
+      - "45-2019-QH14:v2021:Art94"
+      - "45-2019-QH14:v2021:Art97"
+      - "45-2019-QH14:v2021:Art90"
+      - "45-2019-QH14:v2021:Art95"
+
+  - condition_id: "C_ANNUAL_LEAVE_ENTITLEMENT"
+    name_vi: "Quyền nghỉ hằng năm hưởng nguyên lương & thanh toán ngày phép chưa nghỉ"
+    category: "compensation"
+    is_mandatory: true
+    description: "NLĐ làm đủ 12 tháng được nghỉ hằng năm 12/14/16 ngày làm việc hưởng nguyên lương; khi thôi việc hoặc mất việc làm mà chưa nghỉ hết phép thì được NSDLĐ thanh toán tiền lương những ngày chưa nghỉ (Điều 113 BLLĐ 2019)."
+    governed_by:
+      - "45-2019-QH14:v2021:Art113"
+
 exceptions:
   - exception_id: "E_ILLNESS_ACCIDENT_TREATMENT"
     name_vi: "NLĐ đang ốm đau, tai nạn, bệnh nghề nghiệp điều trị theo chỉ định"
@@ -556,6 +688,33 @@ exceptions:
     governed_by:
       - "337-2025-ND-CP:v2026:Art09:Cl2"
       - "337-2025-ND-CP:v2026:Art08:Cl1"
+
+  - exception_id: "E_DISCIPLINARY_MATERNITY_PROTECTION"
+    name_vi: "Cấm xử lý kỷ luật sa thải lao động nữ mang thai, nghỉ thai sản, nuôi con dưới 12 tháng"
+    effect: "prohibits_termination"
+    protected_group: "pregnant_maternity_child_under_12m"
+    description: "Theo Khoản 4 Điều 122 và Khoản 3 Điều 137 BLLĐ 2019, NSDLĐ không được xử lý kỷ luật lao động (kể cả sa thải) đối với lao động nữ mang thai, người lao động nghỉ thai sản hoặc nuôi con dưới 12 tháng tuổi (căn cứ riêng cho kỷ luật lao động, phân biệt với Điều 37 dành cho đơn phương chấm dứt)."
+    governed_by:
+      - "45-2019-QH14:v2021:Art137:Cl3"
+      - "45-2019-QH14:v2021:Art122:Cl4"
+
+  - exception_id: "E_OVERTIME_SPECIAL_MANDATORY_ART108"
+    name_vi: "Trường hợp đặc biệt NSDLĐ có quyền yêu cầu làm thêm giờ không cần đồng ý (Điều 108)"
+    effect: "modifies_rule"
+    protected_group: "none"
+    description: "Theo Điều 108 BLLĐ 2019, NSDLĐ chỉ được yêu cầu NLĐ làm thêm giờ vào bất kỳ ngày nào không bị giới hạn số giờ và NLĐ không được từ chối trong 2 trường hợp đặc biệt: (1) thực hiện lệnh động viên, huy động bảo đảm nhiệm vụ quốc phòng, an ninh; (2) thực hiện các công việc nhằm bảo vệ tính mạng con người, tài sản của cơ quan, tổ chức, cá nhân trong phòng ngừa, khắc phục hậu quả thiên tai, hỏa hoạn, dịch bệnh nguy hiểm và thảm họa."
+    governed_by:
+      - "45-2019-QH14:v2021:Art108"
+      - "45-2019-QH14:v2021:Art108:Cl1"
+      - "45-2019-QH14:v2021:Art108:Cl2"
+
+  - exception_id: "E_OVERTIME_PROHIBITED_MATERNITY"
+    name_vi: "Cấm sử dụng lao động nữ mang thai từ tháng thứ 7 hoặc nuôi con dưới 12 tháng làm thêm giờ"
+    effect: "prohibits_termination"
+    protected_group: "pregnant_maternity_child_under_12m"
+    description: "Theo Khoản 1 Điều 137 BLLĐ 2019, NSDLĐ không được sử dụng NLĐ làm thêm giờ đối với lao động nữ mang thai từ tháng thứ 07 (hoặc tháng thứ 06 ở vùng cao/hải đảo) và NLĐ đang nuôi con dưới 12 tháng tuổi, trừ trường hợp được NLĐ đồng ý."
+    governed_by:
+      - "45-2019-QH14:v2021:Art137:Cl1"
 
 # Quan hệ trực tiếp giữa các đơn vị điều luật / văn bản (Temporal + Structural + Exception)
 amends_edges:
@@ -680,6 +839,14 @@ guides_edges:
     target_id: "45-2019-QH14:v2021:Art125"
     effective_from: "2021-02-01"
     effective_to: null
+  - source_id: "145-2020-ND-CP:v2021:Art59"
+    target_id: "45-2019-QH14:v2021:Art107"
+    effective_from: "2021-02-01"
+    effective_to: null
+  - source_id: "145-2020-ND-CP:v2021:Art60"
+    target_id: "45-2019-QH14:v2021:Art107"
+    effective_from: "2021-02-01"
+    effective_to: null
   - source_id: "337-2025-ND-CP:v2026:Art06"
     target_id: "45-2019-QH14:v2021:Art14:Cl1"
     effective_from: "2026-01-01"
@@ -790,4 +957,14 @@ exception_of_edges:
     target_id: "10-2012-QH13:v2013:Art38"
     effective_from: "2013-05-01"
     effective_to: "2020-12-31"
+    effect: "prohibits_termination"
+  - source_id: "45-2019-QH14:v2021:Art108"
+    target_id: "45-2019-QH14:v2021:Art107:Cl2:Pta"
+    effective_from: "2021-01-01"
+    effective_to: null
+    effect: "modifies_rule"
+  - source_id: "45-2019-QH14:v2021:Art137:Cl1"
+    target_id: "45-2019-QH14:v2021:Art107"
+    effective_from: "2021-01-01"
+    effective_to: null
     effect: "prohibits_termination"
