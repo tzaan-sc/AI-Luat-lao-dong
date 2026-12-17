@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import re
 import time
+
+logger = logging.getLogger(__name__)
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -249,7 +252,7 @@ class LegalRAGService:
         if self.settings.llm_api_key:
             headers["Authorization"] = f"Bearer {self.settings.llm_api_key}"
         try:
-            r = httpx.get(f"{base}/models", headers=headers, timeout=2.5)
+            r = httpx.get(f"{base}/models", headers=headers, timeout=4.0)
             return r.status_code == 200
         except Exception:
             return False
@@ -661,7 +664,7 @@ class LegalRAGService:
                 res = ai.chat_json(
                     SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE,
                     user_prompt,
-                    max_tokens=1024,
+                    max_tokens=2048,
                     temperature=0.0,
                     seed=42,
                 )
@@ -700,7 +703,8 @@ class LegalRAGService:
                 else:
                     answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
                 mode = "live_llm"
-            except Exception:
+            except Exception as exc:
+                logger.warning("Live LLM call failed, falling back to offline engine: %s", exc)
                 matrix = self._build_offline_verified_matrix(effective_query, analysis, plan, bundle)
                 cited_ids = sanitize_citations(
                     list(matrix.added_unit_ids), ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates

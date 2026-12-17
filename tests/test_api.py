@@ -166,3 +166,50 @@ def test_disciplinary_procedure_separates_art122_and_nd145_art70() -> None:
     assert cond_map["C_DISCIPLINARY_MEETING_PROCEDURE"]["citation"] is not None
     assert "145-2020-ND-CP:v2021:Art70" in cond_map["C_DISCIPLINARY_MEETING_PROCEDURE"]["citation"]
     assert not any(e["exception_id"] == "E_MATERNITY_AND_CHILD_UNDER_12M" for e in data["exceptions"])
+
+
+def test_live_llm_mode_contract(monkeypatch) -> None:
+    """Đảm bảo đường gọi live_llm (Gemini / Groq / Qwen3) hoạt động trơn tru không bị fallback im lặng."""
+    from ct_legalrag.api import main as api_main
+    from ct_legalrag.generation.llm_client import UnifiedKaggleAIClient
+
+    svc = api_main.get_service()
+    monkeypatch.setattr(svc, "_check_llm_reachable", lambda: True)
+    monkeypatch.setattr(
+        UnifiedKaggleAIClient,
+        "chat_json",
+        lambda self, sys_p, usr_p, **kw: {
+            "parsed": {
+                "preliminary_verdict": "ILLEGAL",
+                "cited_unit_ids": ["45-2019-QH14:v2021:Art107:Cl2:Pta", "45-2019-QH14:v2021:Art125"],
+                "checked_conditions": [
+                    {
+                        "condition_id": "C_OVERTIME_CONSENT",
+                        "status": "VIOLATED",
+                        "citation": "45-2019-QH14:v2021:Art107:Cl2:Pta",
+                        "rationale": "Thiếu sự đồng ý tự nguyện của NLĐ khi làm thêm giờ.",
+                    }
+                ],
+                "checked_exceptions": [],
+                "missing_info_questions": ["Công ty có thuộc trường hợp đặc biệt tại Điều 108 không?"],
+                "answer_text": "Công ty A không được ép buộc làm thêm giờ và không được sa thải B vì từ chối làm thêm.",
+            },
+            "raw_text": "{}",
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+        },
+    )
+
+    resp = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Công ty ép nhân viên làm thêm 4 giờ mỗi ngày suốt 1 tháng và dọa sa thải nếu từ chối có đúng luật không?",
+            "event_date": "2026-05-10",
+            "use_llm": True,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["mode"] == "live_llm"
+    assert data["predicted_verdict"] == "ILLEGAL"
+    assert "không được ép buộc" in data["answer_text"]

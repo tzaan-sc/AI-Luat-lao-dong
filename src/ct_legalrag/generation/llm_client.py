@@ -122,33 +122,51 @@ class UnifiedKaggleAIClient:
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        seed: int | None = None,
         disable_think: bool = True,
-    ) -> tuple[dict[str, Any], str, int, int]:
-        """Gọi Qwen3-4B trả về `(parsed_json, raw_text, prompt_tokens, completion_tokens)`."""
-        u_content = f"/no_think\n{user_prompt}" if disable_think else user_prompt
+    ) -> dict[str, Any]:
+        """Gọi LLM OpenAI-compatible (Gemini, Groq, Qwen3/vLLM, Ollama) trả về dict chuẩn."""
+        base_low = (self.cfg.llm_base_url or "").lower()
+        model_low = (self.cfg.llm_model or "").lower()
+        is_gemini = "generativelanguage.googleapis.com" in base_low or model_low.startswith("gemini")
+        is_qwen3 = "qwen3" in model_low
+
+        u_content = f"/no_think\n{user_prompt}" if (disable_think and is_qwen3) else user_prompt
+        eff_max_tokens = max_tokens or self.cfg.llm_max_tokens
+        if is_gemini:
+            eff_max_tokens = max(eff_max_tokens, 2048)
+
         kwargs: dict[str, Any] = {
             "model": self.cfg.llm_model,
             "temperature": self.cfg.llm_temperature if temperature is None else temperature,
-            "max_tokens": max_tokens or self.cfg.llm_max_tokens,
-            "seed": self.cfg.random_seed,
+            "max_tokens": eff_max_tokens,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": u_content},
             ],
             "response_format": {"type": "json_object"},
         }
+        if not is_gemini:
+            kwargs["seed"] = self.cfg.random_seed if seed is None else seed
+
         try:
             resp = self.llm_client.chat.completions.create(**kwargs)
         except Exception:
-            # Fallback nếu backend không hỗ trợ response_format=json_object
+            # Fallback tương thích nếu provider không hỗ trợ response_format hoặc seed
             kwargs.pop("response_format", None)
+            kwargs.pop("seed", None)
             resp = self.llm_client.chat.completions.create(**kwargs)
 
         raw = resp.choices[0].message.content or ""
         usage = resp.usage
         p_tok = int(usage.prompt_tokens) if usage and usage.prompt_tokens else 0
         c_tok = int(usage.completion_tokens) if usage and usage.completion_tokens else 0
-        return extract_json_object(raw), strip_qwen_think(raw), p_tok, c_tok
+        return {
+            "parsed": extract_json_object(raw),
+            "raw_text": strip_qwen_think(raw),
+            "prompt_tokens": p_tok,
+            "completion_tokens": c_tok,
+        }
 
     def embed_query(self, query: str) -> list[float]:
         """Tạo vector BGE-M3 cho 1 câu truy vấn qua Kaggle Gateway `/v1/embeddings`."""

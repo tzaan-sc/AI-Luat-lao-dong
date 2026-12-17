@@ -274,9 +274,13 @@ class BaselineRAGSystem:
             "Hãy phân tích kỹ và trả về JSON theo đúng định dạng yêu cầu."
         )
 
-        parsed, raw_text, p_tok, c_tok = self.ai.chat_json(
+        res = self.ai.chat_json(
             SYSTEM_PROMPT_LEGAL_QA, user_prompt
         )
+        parsed = res["parsed"]
+        raw_text = res["raw_text"]
+        p_tok = res["prompt_tokens"]
+        c_tok = res["completion_tokens"]
         verdict = parsed.get("predicted_verdict", "FACTUAL_EXPLANATION")
         if verdict not in VALID_VERDICTS:
             verdict = "FACTUAL_EXPLANATION"
