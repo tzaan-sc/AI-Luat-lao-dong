@@ -138,6 +138,24 @@ Mọi hệ thống `M1–M5` và 5 biến thể Ablation đều dùng **cùng 1 
 - `Q4_multihop`: `Condition Coverage` tăng từ `55.1% → 86.4%` (+31.3%), `Exception Coverage` tăng từ `52.8% → 80.6%` (+27.8%).
 - **Cả 3 vai trò chủ thể đều cải thiện:** `employee` (+12.3%), `employer` (+3.8% Answer Acc & **+19.3%** Exception Coverage), `both` (+34.6%).
 
+### 5.5. Thực nghiệm Đánh giá & So sánh 4 Chiến lược Chunking (Kaggle GPU)
+
+Để kiểm chứng cơ sở khoa học của lựa chọn **Hierarchical Legal Chunking (Điều → Khoản → Điểm + `context_header`)**, chúng tôi chạy thực nghiệm đối chứng trực tiếp 4 chiến lược chunk trên cùng 7 văn bản luật (728 Điều) bằng cùng `BAAI/bge-m3` + `Legal BM25` + `Temporal Filter` + `BAAI/bge-reranker-v2-m3` trên `test.jsonl` (N = 150):
+
+![Chunking Strategy Comparison](figures/fig4_chunking_comparison.png)
+
+| Chiến lược Chunking (`Hybrid + Temporal + Rerank`, N=150) | Số chunks | Toàn vẹn biên (Boundary) | Độ dài Top-5 (ký tự) | Article R@5 | **Exact Clause/Point R@5** | Temporal Acc |
+|---|---:|---:|---:|---:|---:|---:|
+| `C1_fixed_512` (512 ký tự, overlap 64) | 1,845 | 0.0% | 2,555 | 77.5% | 0.0% | 99.7% |
+| `C2_fixed_1024` (1,024 ký tự, overlap 128) | 924 | 0.0% | 5,099 | **84.0%** | 0.0% | 99.7% |
+| `C3_article_only` (chỉ cắt cấp Điều) | 728 | **100.0%** | **10,105** *(gấp 1.82×)* | 82.3% | 3.9% | 99.7% |
+| **`C4_hierarchical_ct` (Điều–Khoản–Điểm — CT-LegalRAG)** | **3,976** | **100.0%** | **5,540** *(-45.2% vs Điều)* | 73.2% *(76.7% khi có C1+Graph)* | **74.7%** `***` | **99.7%** |
+
+**3 kết luận định lượng về Chunking:**
+1. **Fixed-size (`C1`, `C2`) phá vỡ cấu trúc luật (`Boundary Integrity = 0.0%`):** Dù `C2_fixed_1024` đạt `Article R@5 = 84.0%` do 1 cửa sổ 1,024 ký tự thường trùm ngang 2–3 Điều liền kề, phương pháp này không thể định vị trích dẫn chính xác ở cấp Khoản/Điểm (`Exact R@5 = 0.0%`) và không gắn được cạnh đồ thị sửa đổi `AMENDS` / ngoại lệ `EXCEPTION_OF` chi tiết (VD: chỉ sửa *Khoản 1 Điều 139* hoặc *Điểm a Khoản 2 Điều 59*).
+2. **Article-only (`C3`) phình ngữ cảnh gấp 1.82 lần (`10,105` ký tự ở Top-5):** Gây nhiễu mạnh và vượt giới hạn cửa sổ context `6,144` token của `Qwen3-4B` khi truy xuất Top-8/Top-10, đồng thời chỉ định vị chính xác `3.9%` trích dẫn cấp Khoản/Điểm.
+3. **Hierarchical Legal Chunking (`C4`) tối ưu cho suy luận kiểm chứng:** Bảo toàn **100.0% biên pháp lý**, đạt **`Exact Clause/Point R@5 = 74.7%`** ($p < 0.0001$ so với cả 3 chiến lược kia), cắt giảm **45.2%** độ dài ngữ cảnh so với cắt cấp Điều, và độ phủ cấp Điều được bổ trợ trực tiếp lên `76.7%` / `84.3%` (R@5/R@10) khi kết hợp với C1 Ontology Seed & C2 Graph Expansion trong `M5`.
+
 ---
 
 ## 6. Thảo luận, Hạn chế & Đạo đức AI Pháp lý (Discussion & Limitations)
