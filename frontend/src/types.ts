@@ -1,5 +1,6 @@
 export interface CitationDetail {
   unit_id: string
+  display_label: string
   doc_code: string
   doc_title: string
   version_tag: string
@@ -15,7 +16,7 @@ export interface CitationDetail {
 export interface ConditionCheckItem {
   condition_id: string
   description: string
-  status: 'SATISFIED' | 'VIOLATED' | 'MISSING_INFO' | 'NOT_APPLICABLE' | string
+  status: string
   citation: string | null
   rationale: string
 }
@@ -24,7 +25,7 @@ export interface ExceptionCheckItem {
   exception_id: string
   description: string
   effect: string
-  status: 'TRIGGERED_VIOLATED' | 'TRIGGERED_WAIVED' | 'MISSING_INFO' | 'NOT_APPLICABLE' | string
+  status: string
   citation: string | null
   rationale: string
 }
@@ -92,14 +93,35 @@ export interface ArticleDetailResponse {
   related_edges: GraphTraceEdge[]
 }
 
-export interface DemoScenarioItem {
-  id: string
+export interface DocumentSummaryItem {
+  doc_code: string
   title: string
-  tag: string
-  actor_role: 'employee' | 'employer' | 'both'
-  event_date: string
-  query: string
-  highlight_vi: string
+  doc_type: string
+  effective_from: string
+  effective_to: string | null
+  status: string
+  article_count: number
+  unit_count: number
+}
+
+export interface ArticleSearchHit {
+  unit_id: string
+  display_label: string
+  doc_code: string
+  doc_title: string
+  version_tag: string
+  hierarchy_level: string
+  article_number: string
+  effective_from: string
+  effective_to: string | null
+  status: string
+  context_header: string
+  excerpt: string
+}
+
+export interface ArticleSearchResponse {
+  total: number
+  items: ArticleSearchHit[]
 }
 
 export interface HealthResponse {
@@ -112,4 +134,22 @@ export interface HealthResponse {
 export interface BenchmarkResultsResponse {
   main_table: Record<string, string>[]
   ablation_table: Record<string, string>[]
+  chunking_table: Record<string, string>[]
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: string
+  response?: QueryResponse
+}
+
+export interface ConsultationSession {
+  id: string
+  title: string
+  updatedAt: string
+  actorRole: 'auto' | 'employee' | 'employer' | 'both'
+  eventDate: string
+  messages: ChatMessage[]
 }
