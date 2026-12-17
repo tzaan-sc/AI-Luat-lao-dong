@@ -1,486 +1,528 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
+import { InspectorPane } from './components/InspectorPane'
+import { ResearchBenchmarks } from './components/ResearchBenchmarks'
+import { Sidebar } from './components/Sidebar'
+import { StatuteLibrary } from './components/StatuteLibrary'
 import type {
   ArticleDetailResponse,
   BenchmarkResultsResponse,
-  DemoScenarioItem,
+  ChatMessage,
+  ConsultationSession,
   HealthResponse,
   QueryResponse,
 } from './types'
+import { formatDateVi, formatShortUnit, renderRichLegalText } from './utils'
 
-const STATUS_LABEL_VI: Record<string, string> = {
-  SATISFIED: 'Thỏa mãn',
-  VIOLATED: 'Vi phạm',
-  MISSING_INFO: 'Thiếu dữ kiện',
-  NOT_APPLICABLE: 'Không áp dụng',
-  TRIGGERED_VIOLATED: 'Vi phạm ngoại lệ cấm',
-  TRIGGERED_WAIVED: 'Được miễn báo trước',
+const STORAGE_KEY = 'laodongai_sessions_v1'
+
+const STARTER_PROMPTS = [
+  {
+    category: 'Chấm dứt hợp đồng & Bảo vệ đặc biệt',
+    title: 'Đơn phương chấm dứt khi nhân viên đang nuôi con nhỏ',
+    actorRole: 'employer' as const,
+    eventDate: '2026-05-10',
+    query:
+      'Ngày 10/05/2026, anh Quân ký hợp đồng lao động 24 tháng, thường xuyên không đạt KPI theo quy chế đánh giá. Công ty báo trước đủ 30 ngày để đơn phương chấm dứt hợp đồng nhưng anh Quân đang nuôi con 08 tháng tuổi. Công ty thực hiện như vậy có đúng luật không?',
+  },
+  {
+    category: 'Bảo hiểm thất nghiệp • So sánh 2025 & 2026',
+    title: 'Thay đổi điều kiện hưởng trợ cấp thất nghiệp theo Luật mới',
+    actorRole: 'employee' as const,
+    eventDate: '2026-08-15',
+    query:
+      'So sánh điều kiện loại trừ hưởng trợ cấp thất nghiệp liên quan đến lương hưu và thời điểm bắt đầu hưởng giữa tháng 10/2025 (Luật Việc làm 38/2013) và tháng 08/2026 (Luật Việc làm 74/2025)?',
+  },
+  {
+    category: 'Nghỉ thai sản • Hiệu lực từ 01/07/2026',
+    title: 'Thời gian nghỉ thai sản khi sinh con thứ hai năm 2026',
+    actorRole: 'employee' as const,
+    eventDate: '2026-08-20',
+    query:
+      'Ngày 20/08/2026, chị Thảo sinh con thứ hai (sinh một con bình thường). Theo quy định đang có hiệu lực tại thời điểm sinh, chị Thảo được nghỉ thai sản mấy tháng?',
+  },
+  {
+    category: 'Thẩm định nhanh tình huống',
+    title: 'Công ty báo trước 15 ngày rồi cho nghỉ việc có hợp pháp?',
+    actorRole: 'employee' as const,
+    eventDate: '2026-05-10',
+    query:
+      'Hôm qua công ty gửi thông báo báo trước 15 ngày rồi cho tôi nghỉ việc. Công ty làm như vậy là đúng hay sai luật?',
+  },
+]
+
+function createEmptySession(): ConsultationSession {
+  return {
+    id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: 'Phiên tư vấn mới',
+    updatedAt: new Date().toISOString(),
+    actorRole: 'auto',
+    eventDate: '2026-05-10',
+    messages: [],
+  }
 }
 
-function pct(val: string | undefined): string {
-  const n = Number(val)
-  return Number.isFinite(n) ? `${(n * 100).toFixed(1)}%` : '—'
+function loadInitialSessions(): ConsultationSession[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as ConsultationSession[]
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+    }
+  } catch {
+    /* ignore */
+  }
+  return [createEmptySession()]
 }
 
 export function App() {
-  const [tab, setTab] = useState<'demo' | 'results'>('demo')
+  const [activeView, setActiveView] = useState<'assistant' | 'library' | 'research'>('assistant')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [health, setHealth] = useState<HealthResponse | null>(null)
-  const [scenarios, setScenarios] = useState<DemoScenarioItem[]>([])
   const [bench, setBench] = useState<BenchmarkResultsResponse | null>(null)
 
-  const [queryText, setQueryText] = useState('')
-  const [actorRole, setActorRole] = useState<'auto' | 'employee' | 'employer' | 'both'>('auto')
-  const [eventDate, setEventDate] = useState('2026-05-10')
-  const [compareNaive, setCompareNaive] = useState(true)
+  const [sessions, setSessions] = useState<ConsultationSession[]>(loadInitialSessions)
+  const [activeSessionId, setActiveSessionId] = useState<string>(() => loadInitialSessions()[0].id)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const [selectedResponse, setSelectedResponse] = useState<QueryResponse | null>(null)
+  const [activeArticle, setActiveArticle] = useState<ArticleDetailResponse | null>(null)
+  const [articleLoading, setArticleLoading] = useState(false)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  // Tùy chọn chuyên gia (ẩn gọn trong tab Độ tin cậy, mặc định tắt cho trải nghiệm người dùng tự nhiên)
+  const [compareNaive, setCompareNaive] = useState(false)
   const [useLlm, setUseLlm] = useState(true)
 
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<QueryResponse | null>(null)
-  const [activeArticle, setActiveArticle] = useState<ArticleDetailResponse | null>(null)
+  const endRef = useRef<HTMLDivElement | null>(null)
+
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0]
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 20)))
+    } catch {
+      /* ignore quota */
+    }
+  }, [sessions])
 
   useEffect(() => {
     api.health().then(setHealth).catch(() => setHealth(null))
-    api.demoScenarios().then((items) => {
-      setScenarios(items)
-      if (items.length > 0 && !queryText) {
-        setQueryText(items[0].query)
-        setActorRole(items[0].actor_role)
-        setEventDate(items[0].event_date)
-      }
-    }).catch(() => {})
     api.benchmarkResults().then(setBench).catch(() => {})
   }, [])
 
-  async function handleRun(override?: { query: string; actor_role: string; event_date: string }) {
-    const q = (override?.query ?? queryText).trim()
-    if (!q) return
-    setLoading(true)
+  // Khi chuyển phiên, tự động đồng bộ hồ sơ kiểm chứng của câu trả lời gần nhất
+  useEffect(() => {
+    const lastAssistant = [...(activeSession?.messages || [])]
+      .reverse()
+      .find((m) => m.role === 'assistant' && m.response)
+    setSelectedResponse(lastAssistant?.response || null)
+    setActiveArticle(null)
+  }, [activeSessionId])
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [activeSession?.messages.length, sending])
+
+  function updateActiveSession(updater: (s: ConsultationSession) => ConsultationSession) {
+    setSessions((prev) => prev.map((s) => (s.id === activeSession.id ? updater(s) : s)))
+  }
+
+  function handleNewSession() {
+    const fresh = createEmptySession()
+    setSessions((prev) => [fresh, ...prev])
+    setActiveSessionId(fresh.id)
+    setSelectedResponse(null)
+    setActiveArticle(null)
+    setDraft('')
     setError(null)
+  }
+
+  function handleDeleteSession(id: string) {
+    setSessions((prev) => {
+      const next = prev.filter((s) => s.id !== id)
+      if (next.length === 0) {
+        const fresh = createEmptySession()
+        setActiveSessionId(fresh.id)
+        return [fresh]
+      }
+      if (id === activeSessionId) {
+        setActiveSessionId(next[0].id)
+      }
+      return next
+    })
+  }
+
+  async function sendMessage(
+    customText?: string,
+    overrideMeta?: { actorRole?: ConsultationSession['actorRole']; eventDate?: string },
+  ) {
+    const text = (customText ?? draft).trim()
+    if (!text || sending) return
+
+    const roleToUse = overrideMeta?.actorRole ?? activeSession.actorRole
+    const dateToUse = overrideMeta?.eventDate ?? activeSession.eventDate
+
+    const userMsg: ChatMessage = {
+      id: `msg_${Date.now()}_u`,
+      role: 'user',
+      content: text,
+      timestamp: new Date().toISOString(),
+    }
+
+    const historyPayload = activeSession.messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }))
+
+    setDraft('')
+    setError(null)
+    setSending(true)
+    setActiveArticle(null)
+
+    updateActiveSession((s) => ({
+      ...s,
+      title: s.messages.length === 0 ? text.slice(0, 52) + (text.length > 52 ? '…' : '') : s.title,
+      actorRole: roleToUse,
+      eventDate: dateToUse,
+      updatedAt: new Date().toISOString(),
+      messages: [...s.messages, userMsg],
+    }))
+
     try {
-      const data = await api.query({
-        query: q,
-        actor_role: override?.actor_role ?? actorRole,
-        event_date: (override?.event_date ?? eventDate) || null,
+      const resp = await api.query({
+        query: text,
+        actor_role: roleToUse,
+        event_date: dateToUse || null,
+        conversation_history: historyPayload,
         compare_naive: compareNaive,
         use_llm: useLlm,
       })
-      setResult(data)
+
+      const botMsg: ChatMessage = {
+        id: `msg_${Date.now()}_a`,
+        role: 'assistant',
+        content: resp.answer_text,
+        timestamp: new Date().toISOString(),
+        response: resp,
+      }
+
+      updateActiveSession((s) => ({
+        ...s,
+        updatedAt: new Date().toISOString(),
+        messages: [...s.messages, botMsg],
+      }))
+      setSelectedResponse(resp)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không kết nối được FastAPI backend (:8000).')
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể kết nối máy chủ phân tích pháp lý. Vui lòng kiểm tra Backend FastAPI (:8000).',
+      )
     } finally {
-      setLoading(false)
+      setSending(false)
     }
   }
 
   async function openArticle(unitId: string) {
+    setArticleLoading(true)
     try {
       const detail = await api.article(unitId)
       setActiveArticle(detail)
     } catch {
-      /* bỏ qua nếu unit không tồn tại */
+      /* ignore */
+    } finally {
+      setArticleLoading(false)
     }
   }
 
+  function handleAskAboutArticle(article: ArticleDetailResponse) {
+    const fresh = createEmptySession()
+    setSessions((prev) => [fresh, ...prev])
+    setActiveSessionId(fresh.id)
+    setActiveView('assistant')
+    setActiveArticle(null)
+    setDraft(
+      `Giải thích chi tiết các điều kiện áp dụng và lưu ý thực tế của Điều ${article.article_number} (${article.doc_title})?`,
+    )
+  }
+
+  function copyAnswer(msg: ChatMessage) {
+    const cits = (msg.response?.citations || []).map((c) => `- ${c.display_label}`).join('\n')
+    const full = `${msg.content}${cits ? `\n\nCăn cứ pháp lý:\n${cits}` : ''}`
+    navigator.clipboard?.writeText(full)
+    setCopiedId(msg.id)
+    setTimeout(() => setCopiedId(null), 1800)
+  }
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div>
-          <h1>CT-LegalRAG — Hệ thống Hỏi đáp & Kiểm chứng Pháp luật Lao động Việt Nam</h1>
-          <p>
-            Condition-aware Temporal Legal RAG • Phạm vi: Chấm dứt Hợp đồng Lao động (Cập nhật mốc 2026)
-          </p>
-        </div>
-        <div className="health-row">
-          {health ? (
-            <>
-              <span className="pill pill-ok">Corpus: {health.corpus_units} điều khoản</span>
-              {Object.entries(health.services).map(([k, v]) => (
-                <span key={k} className={`pill ${v.status === 'ok' ? 'pill-ok' : 'pill-warn'}`}>
-                  {k.toUpperCase()}: {v.status}
-                </span>
-              ))}
-            </>
-          ) : (
-            <span className="pill pill-warn">Đang kiểm tra Backend (:8000)...</span>
-          )}
-        </div>
-      </header>
+    <div className="platform-root">
+      <Sidebar
+        activeView={activeView}
+        onSelectView={setActiveView}
+        sessions={sessions}
+        activeSessionId={activeSession.id}
+        onNewSession={handleNewSession}
+        onSelectSession={setActiveSessionId}
+        onDeleteSession={handleDeleteSession}
+        health={health}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
-      <nav className="tabs">
-        <button className={`tab-btn ${tab === 'demo' ? 'active' : ''}`} onClick={() => setTab('demo')}>
-          Tra cứu & Kiểm chứng Điều kiện (Demo)
-        </button>
-        <button className={`tab-btn ${tab === 'results' ? 'active' : ''}`} onClick={() => setTab('results')}>
-          Kết quả Thực nghiệm M1–M5 & Ablation (Phase 5)
-        </button>
-      </nav>
+      <div className="platform-main">
+        <header className="mobile-bar">
+          <button className="ghost-btn" onClick={() => setMobileMenuOpen((v) => !v)}>
+            ☰ Menu
+          </button>
+          <strong>LaoĐộngAI</strong>
+          <button className="ghost-btn" onClick={handleNewSession}>
+            ＋ Mới
+          </button>
+        </header>
 
-      {tab === 'demo' ? (
-        <>
-          <section className="card">
-            <h3 className="section-title">3 Kịch bản Bảo vệ Nhanh (1-click)</h3>
-            <div className="scenario-grid">
-              {scenarios.map((sc) => (
-                <button
-                  key={sc.id}
-                  className="scenario-btn"
-                  onClick={() => {
-                    setQueryText(sc.query)
-                    setActorRole(sc.actor_role)
-                    setEventDate(sc.event_date)
-                    handleRun({ query: sc.query, actor_role: sc.actor_role, event_date: sc.event_date })
-                  }}
-                >
-                  <span className="scenario-tag">{sc.tag}</span>
-                  <div className="scenario-title">{sc.title}</div>
-                  <div className="scenario-hint">{sc.highlight_vi}</div>
-                </button>
-              ))}
-            </div>
-
-            <textarea
-              className="query-textarea"
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Nhập tình huống pháp luật lao động (VD: Công ty đơn phương chấm dứt hợp đồng lao động với nhân viên đang nuôi con dưới 12 tháng...)..."
-            />
-
-            <div className="controls-row">
-              <div className="control-group">
-                <label>
-                  Ngày xảy ra sự việc:
-                  <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
-                </label>
-                <label>
-                  Vai trò:
-                  <select value={actorRole} onChange={(e) => setActorRole(e.target.value as typeof actorRole)}>
-                    <option value="auto">Tự động nhận diện</option>
-                    <option value="employee">Người lao động (NLĐ)</option>
-                    <option value="employer">Người sử dụng lao động (NSDLĐ)</option>
-                    <option value="both">Cả hai phía</option>
-                  </select>
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={compareNaive}
-                    onChange={(e) => setCompareNaive(e.target.checked)}
-                  />
-                  So sánh M1 Naive RAG
-                </label>
-                <label>
-                  <input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} />
-                  Dùng Qwen3-4B (nếu bật)
-                </label>
-              </div>
-              <button className="primary-btn" disabled={loading} onClick={() => handleRun()}>
-                {loading ? 'Đang kiểm chứng điều kiện...' : 'Phân tích & Kiểm chứng'}
-              </button>
-            </div>
-            {error && <p style={{ color: '#b91c1c', marginTop: 10 }}>Lỗi: {error}</p>}
-          </section>
-
-          {result && (
-            <div className="workspace-grid">
-              {/* CỘT TRÁI: Kết luận pháp lý + Câu trả lời 5 phần + So sánh M1 */}
-              <div className="card">
-                <div className={`verdict-banner verdict-${result.predicted_verdict}`}>
-                  <div className="verdict-title">{result.verdict_label_vi}</div>
-                  <div className="meta-chips">
-                    <span className="chip">Mốc hiệu lực: {result.event_date}</span>
-                    {result.comparison_date && (
-                      <span className="chip">So sánh với: {result.comparison_date}</span>
-                    )}
-                    <span className="chip">Ý định: {result.question_intent}</span>
-                    <span className="chip">Chế độ: {result.mode}</span>
-                    <span className="chip">{result.latency_sec.toFixed(2)}s</span>
+        {activeView === 'assistant' && (
+          <div className="assistant-workspace">
+            <section className="chat-column">
+              <div className="chat-header">
+                <div>
+                  <div className="chat-title">{activeSession.title}</div>
+                  <div className="chat-sub">
+                    Hỏi đáp đối chiếu trực tiếp văn bản pháp luật lao động có hiệu lực theo mốc thời gian
                   </div>
                 </div>
+                <div className="chat-header-meta">
+                  <span className="pill-soft">Mốc áp dụng: {formatDateVi(activeSession.eventDate)}</span>
+                </div>
+              </div>
 
-                <h3 className="section-title">Phân tích & Giải đáp Có Cấu Trúc</h3>
-                <div className="answer-prose">{result.answer_text}</div>
+              <div className="chat-scroll">
+                {activeSession.messages.length === 0 ? (
+                  <div className="welcome-wrap">
+                    <div className="welcome-badge">Trợ lý Pháp luật Lao động Việt Nam • Cập nhật 2026</div>
+                    <h1 className="welcome-title">
+                      Tôi có thể hỗ trợ tra cứu và thẩm định tình huống lao động nào cho bạn?
+                    </h1>
+                    <p className="welcome-desc">
+                      Mô tả tình huống thực tế của bạn — hệ thống sẽ tự động rà soát các điều kiện bắt buộc, ngoại lệ bảo
+                      vệ đặc biệt và dẫn chiếu đúng văn bản đang có hiệu lực tại ngày xảy ra sự việc.
+                    </p>
 
-                {result.missing_info_questions.length > 0 && (
-                  <div className="missing-box">
-                    <strong>Thông tin bắt buộc cần bổ sung (Missing-Info Gate):</strong>
-                    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                      {result.missing_info_questions.map((q, i) => (
-                        <li key={i} style={{ fontSize: '0.88rem' }}>{q}</li>
+                    <div className="starter-grid">
+                      {STARTER_PROMPTS.map((sp, i) => (
+                        <button
+                          key={i}
+                          className="starter-card"
+                          onClick={() =>
+                            sendMessage(sp.query, { actorRole: sp.actorRole, eventDate: sp.eventDate })
+                          }
+                        >
+                          <div className="starter-cat">{sp.category}</div>
+                          <div className="starter-title">{sp.title}</div>
+                          <div className="starter-preview">{sp.query.slice(0, 95)}…</div>
+                        </button>
                       ))}
-                    </ul>
-                  </div>
-                )}
-
-                {result.naive_comparison && (
-                  <div className="naive-box">
-                    <h4 style={{ margin: '0 0 6px', color: '#991b1b' }}>
-                      Đối chứng: M1 Naive RAG (Không lọc thời gian, không kiểm chứng điều kiện)
-                    </h4>
-                    {result.naive_comparison.temporal_warnings.map((w, idx) => (
-                      <div key={idx} style={{ fontSize: '0.83rem', color: '#b91c1c', fontWeight: 600 }}>
-                        • {w}
-                      </div>
-                    ))}
-                    <p style={{ fontSize: '0.84rem', whiteSpace: 'pre-wrap', margin: '8px 0 0' }}>
-                      {result.naive_comparison.answer_text}
-                    </p>
-                  </div>
-                )}
-
-                <div className="disclaimer">{result.disclaimer}</div>
-              </div>
-
-              {/* CỘT PHẢI: Ma trận Điều kiện & Ngoại lệ + Căn cứ pháp lý có nhãn hiệu lực */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <section className="card">
-                  <h3 className="section-title">
-                    <span>Bảng Kiểm Chứng Điều Kiện Bắt Buộc (C1 + C3)</span>
-                    <span className="badge st-SATISFIED">{result.conditions.length} điều kiện</span>
-                  </h3>
-                  {result.conditions.map((c) => (
-                    <div key={c.condition_id} className="matrix-item">
-                      <div className="matrix-head">
-                        <span>{c.description}</span>
-                        <span className={`badge st-${c.status}`}>
-                          {STATUS_LABEL_VI[c.status] || c.status}
-                        </span>
-                      </div>
-                      <div className="matrix-rationale">{c.rationale}</div>
-                      {c.citation && (
-                        <div style={{ marginTop: 4 }}>
-                          <button
-                            style={{
-                              border: 'none',
-                              background: 'none',
-                              padding: 0,
-                              color: '#1d4ed8',
-                              cursor: 'pointer',
-                              fontSize: '0.78rem',
-                              fontWeight: 600,
-                            }}
-                            onClick={() => openArticle(c.citation!)}
-                          >
-                            Xem căn cứ: {c.citation} →
-                          </button>
-                        </div>
-                      )}
                     </div>
-                  ))}
-                </section>
-
-                <section className="card">
-                  <h3 className="section-title">
-                    <span>Kiểm Tra Ngoại Lệ & Bảo Vệ Đặc Biệt (C3)</span>
-                    <span className="badge st-MISSING_INFO">{result.exceptions.length} mục rà soát</span>
-                  </h3>
-                  {result.exceptions.length === 0 ? (
-                    <p style={{ fontSize: '0.85rem', color: '#64748b' }}>
-                      Không có ngoại lệ gắn với sự kiện pháp lý này.
-                    </p>
-                  ) : (
-                    result.exceptions.map((ex) => (
-                      <div key={ex.exception_id} className="matrix-item">
-                        <div className="matrix-head">
-                          <span>{ex.description}</span>
-                          <span className={`badge st-${ex.status}`}>
-                            {STATUS_LABEL_VI[ex.status] || ex.status}
-                          </span>
+                  </div>
+                ) : (
+                  <div className="messages-list">
+                    {activeSession.messages.map((msg) =>
+                      msg.role === 'user' ? (
+                        <div key={msg.id} className="msg-row msg-user">
+                          <div className="user-bubble">{msg.content}</div>
                         </div>
-                        <div className="matrix-rationale">{ex.rationale}</div>
-                        {ex.citation && (
-                          <div style={{ marginTop: 4 }}>
-                            <button
-                              style={{
-                                border: 'none',
-                                background: 'none',
-                                padding: 0,
-                                color: '#1d4ed8',
-                                cursor: 'pointer',
-                                fontSize: '0.78rem',
-                                fontWeight: 600,
-                              }}
-                              onClick={() => openArticle(ex.citation!)}
-                            >
-                              Xem căn cứ: {ex.citation} →
-                            </button>
+                      ) : (
+                        <div
+                          key={msg.id}
+                          className={`msg-row msg-assistant ${
+                            selectedResponse && msg.response === selectedResponse ? 'selected' : ''
+                          }`}
+                          onClick={() => {
+                            if (msg.response) {
+                              setSelectedResponse(msg.response)
+                              setActiveArticle(null)
+                            }
+                          }}
+                        >
+                          <div className="assistant-card">
+                            {msg.response && (
+                              <div className={`verdict-strip verdict-${msg.response.predicted_verdict}`}>
+                                <span className="verdict-dot" />
+                                <span className="verdict-text">{msg.response.verdict_label_vi}</span>
+                                <span className="verdict-date">
+                                  Mốc {formatDateVi(msg.response.event_date)}
+                                  {msg.response.comparison_date
+                                    ? ` vs ${formatDateVi(msg.response.comparison_date)}`
+                                    : ''}
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="assistant-prose">{renderRichLegalText(msg.content)}</div>
+
+                            {msg.response && msg.response.missing_info_questions.length > 0 && (
+                              <div className="followup-box">
+                                <div className="followup-title">
+                                  Để thẩm định chính xác hơn, bạn vui lòng làm rõ thêm:
+                                </div>
+                                <ul>
+                                  {msg.response.missing_info_questions.map((q, idx) => (
+                                    <li key={idx}>{q}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {msg.response && msg.response.citations.length > 0 && (
+                              <div className="inline-cits">
+                                {msg.response.citations.slice(0, 5).map((cit) => (
+                                  <button
+                                    key={cit.unit_id}
+                                    className="cit-chip"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setSelectedResponse(msg.response!)
+                                      openArticle(cit.unit_id)
+                                    }}
+                                  >
+                                    📖 {cit.display_label || formatShortUnit(cit.unit_id)}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {msg.response?.naive_comparison && (
+                              <div className="naive-compare-box">
+                                <strong>Đối chứng M1 Naive RAG:</strong>
+                                {msg.response.naive_comparison.temporal_warnings.map((w, idx) => (
+                                  <div key={idx} className="naive-warn">
+                                    • {w}
+                                  </div>
+                                ))}
+                                <p>{msg.response.naive_comparison.answer_text}</p>
+                              </div>
+                            )}
+
+                            <div className="msg-actions">
+                              <button
+                                className="action-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  copyAnswer(msg)
+                                }}
+                              >
+                                {copiedId === msg.id ? '✓ Đã sao chép' : 'Sao chép nội dung'}
+                              </button>
+                              {msg.response && (
+                                <span className="msg-meta-note">
+                                  Đã đối chiếu {msg.response.conditions.length} điều kiện •{' '}
+                                  {msg.response.citations.length} căn cứ pháp lý
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </section>
+                        </div>
+                      ),
+                    )}
 
-                <section className="card">
-                  <h3 className="section-title">
-                    <span>Căn Cứ Pháp Lý & Hiệu Lực Thời Gian (C2)</span>
-                    <span className="badge st-SATISFIED">Bấm để xem toàn văn</span>
-                  </h3>
-                  {result.citations.map((cit) => (
-                    <div key={cit.unit_id} className="citation-card" onClick={() => openArticle(cit.unit_id)}>
-                      <div className="citation-id">{cit.unit_id}</div>
-                      <div className="citation-meta">
-                        <span>{cit.doc_title}</span>
-                        <span>• Hiệu lực: {cit.effective_from} → {cit.effective_to || 'Hiện hành'}</span>
-                        <span className={`badge ${cit.is_valid_at_event_date ? 'st-SATISFIED' : 'st-VIOLATED'}`}>
-                          {cit.is_valid_at_event_date ? 'Hợp lệ tại mốc sự việc' : 'Hết hiệu lực'}
-                        </span>
+                    {sending && (
+                      <div className="msg-row msg-assistant">
+                        <div className="assistant-card thinking-card">
+                          <span className="pulse-dot" /> Đang đối chiếu văn bản luật có hiệu lực và kiểm tra điều kiện…
+                        </div>
                       </div>
-                      <div style={{ fontSize: '0.81rem', color: '#334155' }}>{cit.excerpt}...</div>
-                    </div>
-                  ))}
-
-                  {result.graph_trace.length > 0 && (
-                    <div style={{ marginTop: 10 }}>
-                      <strong style={{ fontSize: '0.82rem' }}>Dấu vết Đồ thị Pháp lý (Neo4j):</strong>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                        {result.graph_trace.slice(0, 6).map((e, i) => (
-                          <span key={i} className="chip" style={{ fontFamily: 'monospace', fontSize: '0.72rem' }}>
-                            {e.source_id.split(':').slice(-2).join(':')} —[{e.relation}]→{' '}
-                            {e.target_id.split(':').slice(-2).join(':')}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </section>
+                    )}
+                    {error && <div className="error-banner">{error}</div>}
+                    <div ref={endRef} />
+                  </div>
+                )}
               </div>
-            </div>
-          )}
-        </>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <section className="card">
-            <h3 className="section-title">Bảng 1: Main Table — Đối chứng M1 → M5 trên test.jsonl (N = 150)</h3>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Hệ thống</th>
-                    <th>Recall@5</th>
-                    <th>Recall@10</th>
-                    <th>MRR</th>
-                    <th>Temporal Acc</th>
-                    <th>Citation F1</th>
-                    <th>Halluc. Cit ↓</th>
-                    <th>Cond. Cov</th>
-                    <th>Exc. Cov</th>
-                    <th>Answer Acc</th>
-                    <th>Faithful</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(bench?.main_table || []).map((row) => (
-                    <tr key={row.system} className={row.system === 'M5_ct_legalrag' ? 'highlight' : ''}>
-                      <td>{row.system}</td>
-                      <td>{pct(row['recall@5'])}</td>
-                      <td>{pct(row['recall@10'])}</td>
-                      <td>{Number(row.mrr || 0).toFixed(3)}</td>
-                      <td>{pct(row.temporal_accuracy)}</td>
-                      <td>{pct(row.citation_f1)}</td>
-                      <td>{pct(row.hallucinated_citation_rate)}</td>
-                      <td>{pct(row.condition_coverage)}</td>
-                      <td>{pct(row.exception_coverage)}</td>
-                      <td>{pct(row.answer_accuracy)}</td>
-                      <td>{pct(row.faithfulness)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
 
-          <section className="card">
-            <h3 className="section-title">Bảng 2: Ablation Study — Đóng góp từng thành phần C1 / C2 / C3 (N = 150)</h3>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Biến thể hệ thống</th>
-                    <th>Recall@5</th>
-                    <th>Temporal Acc</th>
-                    <th>Citation F1</th>
-                    <th>Cond. Cov</th>
-                    <th>Exc. Cov</th>
-                    <th>Answer Acc</th>
-                    <th>Faithful</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(bench?.ablation_table || []).map((row) => (
-                    <tr key={row.system} className={row.system === 'M5_ct_legalrag' ? 'highlight' : ''}>
-                      <td>{row.system}</td>
-                      <td>{pct(row['recall@5'])}</td>
-                      <td>{pct(row.temporal_accuracy)}</td>
-                      <td>{pct(row.citation_f1)}</td>
-                      <td>{pct(row.condition_coverage)}</td>
-                      <td>{pct(row.exception_coverage)}</td>
-                      <td>{pct(row.answer_accuracy)}</td>
-                      <td>{pct(row.faithfulness)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {activeArticle && (
-        <div className="modal-backdrop" onClick={() => setActiveArticle(null)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0 }}>{activeArticle.unit_id}</h3>
-              <button className="tab-btn" onClick={() => setActiveArticle(null)}>Đóng</button>
-            </div>
-            <p style={{ color: '#475569', fontSize: '0.86rem', margin: '6px 0' }}>
-              {activeArticle.doc_title} • Hiệu lực: <strong>{activeArticle.effective_from}</strong> →{' '}
-              <strong>{activeArticle.effective_to || 'Hiện hành'}</strong>
-            </p>
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: 14,
-                whiteSpace: 'pre-wrap',
-                fontSize: '0.9rem',
-                marginTop: 10,
-              }}
-            >
-              <strong>{activeArticle.context_header}</strong>
-              {'\n\n'}
-              {activeArticle.text}
-            </div>
-
-            {activeArticle.version_history.length > 0 && (
-              <div style={{ marginTop: 14 }}>
-                <strong style={{ fontSize: '0.88rem' }}>Lịch sử phiên bản & Sửa đổi theo thời gian:</strong>
-                <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: '0.84rem' }}>
-                  {activeArticle.version_history.map((v) => (
-                    <li key={v.unit_id}>
-                      <button
-                        style={{
-                          border: 'none',
-                          background: 'none',
-                          color: '#1d4ed8',
-                          cursor: 'pointer',
-                          fontWeight: v.unit_id === activeArticle.unit_id ? 700 : 400,
-                          padding: 0,
-                        }}
-                        onClick={() => openArticle(v.unit_id)}
-                      >
-                        {v.unit_id}
-                      </button>{' '}
-                      ({v.effective_from} → {v.effective_to || 'Hiện hành'}, {v.status})
-                    </li>
-                  ))}
-                </ul>
+              <div className="composer-wrap">
+                <div className="composer-box">
+                  <textarea
+                    className="composer-input"
+                    rows={2}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        sendMessage()
+                      }
+                    }}
+                    placeholder="Nhập câu hỏi hoặc bổ sung thêm tình tiết (Enter để gửi, Shift+Enter xuống dòng)..."
+                  />
+                  <div className="composer-toolbar">
+                    <div className="composer-filters">
+                      <label className="tool-chip">
+                        <span>Vai trò:</span>
+                        <select
+                          value={activeSession.actorRole}
+                          onChange={(e) =>
+                            updateActiveSession((s) => ({
+                              ...s,
+                              actorRole: e.target.value as ConsultationSession['actorRole'],
+                            }))
+                          }
+                        >
+                          <option value="auto">Tự động</option>
+                          <option value="employee">Người lao động</option>
+                          <option value="employer">Doanh nghiệp</option>
+                          <option value="both">Cả hai phía</option>
+                        </select>
+                      </label>
+                      <label className="tool-chip">
+                        <span>Ngày sự việc:</span>
+                        <input
+                          type="date"
+                          value={activeSession.eventDate}
+                          onChange={(e) =>
+                            updateActiveSession((s) => ({ ...s, eventDate: e.target.value }))
+                          }
+                        />
+                      </label>
+                    </div>
+                    <button
+                      className="send-btn"
+                      disabled={sending || !draft.trim()}
+                      onClick={() => sendMessage()}
+                    >
+                      {sending ? 'Đang xử lý…' : 'Gửi câu hỏi ↑'}
+                    </button>
+                  </div>
+                </div>
+                <div className="composer-disclaimer">
+                  Thông tin do LaoĐộngAI tổng hợp từ văn bản pháp luật chính thức mang tính tham khảo và hỗ trợ đối chiếu, không thay thế tư vấn pháp lý chính thức của luật sư.
+                </div>
               </div>
-            )}
+            </section>
+
+            <InspectorPane
+              response={selectedResponse}
+              activeArticle={activeArticle}
+              articleLoading={articleLoading}
+              onOpenArticle={openArticle}
+              onCloseArticle={() => setActiveArticle(null)}
+              onAskAboutArticle={handleAskAboutArticle}
+            />
           </div>
-        </div>
-      )}
+        )}
+
+        {activeView === 'library' && <StatuteLibrary onAskAboutArticle={handleAskAboutArticle} />}
+
+        {activeView === 'research' && (
+          <ResearchBenchmarks
+            bench={bench}
+            compareNaive={compareNaive}
+            onToggleCompareNaive={setCompareNaive}
+            useLlm={useLlm}
+            onToggleUseLlm={setUseLlm}
+          />
+        )}
+      </div>
     </div>
   )
 }
