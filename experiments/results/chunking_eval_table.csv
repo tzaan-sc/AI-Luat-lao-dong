@@ -1,0 +1,13 @@
+﻿mode,strategy,num_chunks,median_chars,p95_chars,boundary_integrity,avg_top5_context_chars,article_recall@5,article_recall@10,article_mrr,exact_unit_recall@5,temporal_accuracy
+dense_only_test,C1_fixed_512,1845,512,512,0.0,2556.0,0.6316,0.7517,0.597,0.0,0.6533
+dense_only_test,C2_fixed_1024,924,1024,1024,0.0,5101.7,0.6404,0.7944,0.6466,0.0,0.6433
+dense_only_test,C3_article_only,728,691,2469,1.0,7720.6,0.6773,0.7828,0.5962,0.0267,0.596
+dense_only_test,C4_hierarchical_ct,3976,194,1214,1.0,2974.9,0.5848,0.6952,0.6372,0.542,0.6313
+hybrid_temporal_rerank_test,C1_fixed_512,1845,512,512,0.0,2554.9,0.7746,0.8807,0.7745,0.0,0.9973
+hybrid_temporal_rerank_test,C2_fixed_1024,924,1024,1024,0.0,5098.9,0.8402,0.9117,0.8475,0.0,0.9973
+hybrid_temporal_rerank_test,C3_article_only,728,691,2469,1.0,10105.2,0.8234,0.902,0.8614,0.0391,0.9973
+hybrid_temporal_rerank_test,C4_hierarchical_ct,3976,194,1214,1.0,5540.2,0.7322,0.8012,0.8297,0.7474,0.9973
+hybrid_temporal_rerank_dev,C1_fixed_512,1845,512,512,0.0,2558.3,0.725,0.87,0.762,0.0,1.0
+hybrid_temporal_rerank_dev,C2_fixed_1024,924,1024,1024,0.0,5103.6,0.7933,0.9017,0.7812,0.0,1.0
+hybrid_temporal_rerank_dev,C3_article_only,728,691,2469,1.0,10068.7,0.8283,0.925,0.8196,0.0867,1.0
+hybrid_temporal_rerank_dev,C4_hierarchical_ct,3976,194,1214,1.0,5406.8,0.725,0.8567,0.8089,0.7327,1.0
