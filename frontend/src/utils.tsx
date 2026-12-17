@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { ChatMessage, ConsultationSession, QueryResponse } from './types'
 
 export const STATUS_VI: Record<string, { label: string; tone: string }> = {
   SATISFIED: { label: 'Đáp ứng', tone: 'ok' },
@@ -23,6 +24,15 @@ export function formatDateVi(iso: string | null | undefined): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso
 }
 
+export function formatTimeVi(iso: string): string {
+  try {
+    const d = new Date(iso)
+    return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return ''
+  }
+}
+
 export function formatShortUnit(unitId: string): string {
   const parts = unitId.split(':')
   const doc = parts[0] || ''
@@ -35,13 +45,166 @@ export function formatShortUnit(unitId: string): string {
   return `${rest.join(' ')} (${doc})`
 }
 
-/** Render nhẹ nhàng định dạng **đậm** / *nghiêng* và danh sách gạch đầu dòng thành JSX gọn sạch. */
+export interface SessionGroup {
+  label: string
+  items: ConsultationSession[]
+}
+
+export function groupSessionsByDate(sessions: ConsultationSession[]): SessionGroup[] {
+  const pinned: ConsultationSession[] = []
+  const today: ConsultationSession[] = []
+  const week: ConsultationSession[] = []
+  const older: ConsultationSession[] = []
+
+  const now = new Date()
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const sevenDaysAgo = startOfToday - 7 * 86400 * 1000
+
+  for (const s of sessions) {
+    if (s.pinned) {
+      pinned.push(s)
+      continue
+    }
+    const ts = new Date(s.updatedAt).getTime()
+    if (ts >= startOfToday) today.push(s)
+    else if (ts >= sevenDaysAgo) week.push(s)
+    else older.push(s)
+  }
+
+  const groups: SessionGroup[] = []
+  if (pinned.length > 0) groups.push({ label: 'ĐÃ GHIM', items: pinned })
+  if (today.length > 0) groups.push({ label: 'HÔM NAY', items: today })
+  if (week.length > 0) groups.push({ label: '7 NGÀY QUA', items: week })
+  if (older.length > 0) groups.push({ label: 'TRƯỚC ĐÓ', items: older })
+  return groups
+}
+
+/** Gợi ý câu hỏi tiếp theo thông minh dựa trên kết luận & sự kiện pháp lý hiện tại. */
+export function buildContextualFollowups(resp: QueryResponse): string[] {
+  const suggestions: string[] = []
+  const events = new Set(resp.legal_events || [])
+
+  if (resp.predicted_verdict === 'ILLEGAL') {
+    suggestions.push('Hậu quả pháp lý và các khoản bồi thường khi chấm dứt hợp đồng trái pháp luật gồm những gì?')
+    suggestions.push('Trình tự hòa giải và thời hiệu khởi kiện tranh chấp lao động được quy định ra sao?')
+  } else if (resp.predicted_verdict === 'LEGAL') {
+    suggestions.push('Người sử dụng lao động có nghĩa vụ thanh toán trợ cấp thôi việc và chốt sổ BHXH trong bao lâu?')
+    suggestions.push('Thủ tục thông báo và bàn giao khi chấm dứt hợp đồng lao động cần lưu ý gì?')
+  } else if (resp.predicted_verdict === 'CONDITIONAL_NEED_INFO') {
+    suggestions.push('Nếu hợp đồng là không xác định thời hạn thì thời hạn báo trước là bao nhiêu ngày?')
+    suggestions.push('Những trường hợp nào người sử dụng lao động bị cấm đơn phương chấm dứt hợp đồng?')
+  } else {
+    suggestions.push('Quy định này có thay đổi gì từ ngày 01/01/2026 hoặc 01/07/2026 không?')
+    suggestions.push('Nghĩa vụ thanh toán quyền lợi khi chấm dứt hợp đồng theo quy định hiện hành là gì?')
+  }
+
+  if (events.has('unemployment_insurance') && suggestions.length < 3) {
+    suggestions.push('Thời hạn nộp hồ sơ và mức hưởng trợ cấp thất nghiệp hằng tháng được tính thế nào?')
+  }
+  if (events.has('maternity_protection') && suggestions.length < 3) {
+    suggestions.push('Người lao động đang nuôi con dưới 12 tháng tuổi còn được hưởng quyền lợi bảo vệ nào khác?')
+  }
+
+  return suggestions.slice(0, 3)
+}
+
+export function downloadTextFile(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+export function exportMessageMarkdown(msg: ChatMessage, userQuery?: string): string {
+  const lines: string[] = [
+    `# Biên bản Thẩm định Pháp lý — LaoĐộngAI`,
+    `- Thời gian xuất: ${new Date().toLocaleString('vi-VN')}`,
+  ]
+  if (msg.response) {
+    lines.push(`- Kết luận: **${msg.response.verdict_label_vi}**`)
+    lines.push(`- Mốc thời gian áp dụng: ${formatDateVi(msg.response.event_date)}`)
+  }
+  if (userQuery) {
+    lines.push('', '## Tình huống / Câu hỏi', userQuery)
+  }
+  lines.push('', '## Nội dung phân tích', msg.content)
+  if (msg.response && msg.response.citations.length > 0) {
+    lines.push('', '## Căn cứ pháp lý đối chiếu')
+    for (const c of msg.response.citations) {
+      lines.push(
+        `- **${c.display_label || formatShortUnit(c.unit_id)}** (Hiệu lực: ${formatDateVi(c.effective_from)} → ${formatDateVi(c.effective_to)})`,
+      )
+    }
+  }
+  lines.push(
+    '',
+    '---',
+    '*Lưu ý: Thông tin mang tính tham khảo và hỗ trợ đối chiếu văn bản pháp luật, không thay thế tư vấn pháp lý chính thức của luật sư.*',
+  )
+  return lines.join('\n')
+}
+
+export function exportSessionMarkdown(session: ConsultationSession): string {
+  const lines: string[] = [
+    `# Phiên tư vấn: ${session.title}`,
+    `- Mốc thời gian mặc định: ${formatDateVi(session.eventDate)}`,
+    `- Xuất lúc: ${new Date().toLocaleString('vi-VN')}`,
+    '',
+  ]
+  for (const m of session.messages) {
+    const who = m.role === 'user' ? 'Người dùng' : 'LaoĐộngAI'
+    lines.push(`### ${who} (${formatTimeVi(m.timestamp)})`)
+    if (m.response) {
+      lines.push(`> **${m.response.verdict_label_vi}** • Mốc ${formatDateVi(m.response.event_date)}`)
+      lines.push('')
+    }
+    lines.push(m.content)
+    if (m.response && m.response.citations.length > 0) {
+      lines.push('', '**Căn cứ pháp lý:**')
+      for (const c of m.response.citations) {
+        lines.push(`- ${c.display_label || formatShortUnit(c.unit_id)}`)
+      }
+    }
+    lines.push('')
+  }
+  return lines.join('\n')
+}
+
+/** Render nhẹ nhàng định dạng tiêu đề, **đậm**, *nghiêng*, danh sách gạch đầu dòng & đánh số. */
 export function renderRichLegalText(text: string): ReactNode {
   const lines = text.split('\n')
   return lines.map((line, idx) => {
     const trimmed = line.trim()
     if (!trimmed) return <div key={idx} className="prose-gap" />
-    const isBullet = trimmed.startsWith('- ') || trimmed.startsWith('• ')
+    if (trimmed.startsWith('### ')) {
+      return (
+        <h4 key={idx} className="prose-h4">
+          {parseInlineEmphasis(trimmed.slice(4))}
+        </h4>
+      )
+    }
+    if (trimmed.startsWith('## ')) {
+      return (
+        <h3 key={idx} className="prose-h3">
+          {parseInlineEmphasis(trimmed.slice(3))}
+        </h3>
+      )
+    }
+    const numMatch = trimmed.match(/^(\d+\.)\s+(.*)$/)
+    if (numMatch) {
+      return (
+        <div key={idx} className="prose-numbered">
+          <span className="prose-num">{numMatch[1]}</span>
+          <span>{parseInlineEmphasis(numMatch[2])}</span>
+        </div>
+      )
+    }
+    const isBullet = trimmed.startsWith('- ') || trimmed.startsWith('• ') || trimmed.startsWith('* ')
     const content = isBullet ? trimmed.slice(2) : trimmed
     const nodes = parseInlineEmphasis(content)
     if (isBullet) {
@@ -62,7 +225,7 @@ export function renderRichLegalText(text: string): ReactNode {
 
 function parseInlineEmphasis(text: string): ReactNode[] {
   const out: ReactNode[] = []
-  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g
+  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g
   let last = 0
   let match: RegExpExecArray | null
   let key = 0
@@ -73,6 +236,12 @@ function parseInlineEmphasis(text: string): ReactNode[] {
     const token = match[0]
     if (token.startsWith('**')) {
       out.push(<strong key={key++}>{token.slice(2, -2)}</strong>)
+    } else if (token.startsWith('`')) {
+      out.push(
+        <code key={key++} className="prose-code">
+          {token.slice(1, -1)}
+        </code>,
+      )
     } else {
       out.push(<em key={key++}>{token.slice(1, -1)}</em>)
     }

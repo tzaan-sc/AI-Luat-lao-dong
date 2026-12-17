@@ -42,16 +42,20 @@ export const api = {
   article: (unitId: string) =>
     requestJson<ArticleDetailResponse>(`/api/v1/articles/${encodeURIComponent(unitId)}`),
   benchmarkResults: () => requestJson<BenchmarkResultsResponse>('/api/v1/benchmark-results'),
-  query: (payload: {
-    query: string
-    actor_role: string
-    event_date: string | null
-    conversation_history: { role: 'user' | 'assistant'; content: string }[]
-    compare_naive: boolean
-    use_llm: boolean
-  }) =>
+  query: (
+    payload: {
+      query: string
+      actor_role: string
+      event_date: string | null
+      conversation_history: { role: 'user' | 'assistant'; content: string }[]
+      compare_naive: boolean
+      use_llm: boolean
+    },
+    signal?: AbortSignal,
+  ) =>
     requestJson<QueryResponse>('/api/v1/query', {
       method: 'POST',
       body: JSON.stringify(payload),
+      signal,
     }),
 }

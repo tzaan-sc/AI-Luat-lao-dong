@@ -143,6 +143,8 @@ export interface ChatMessage {
   content: string
   timestamp: string
   response?: QueryResponse
+  feedback?: 'up' | 'down'
+  editedAt?: string
 }
 
 export interface ConsultationSession {
@@ -151,5 +153,6 @@ export interface ConsultationSession {
   updatedAt: string
   actorRole: 'auto' | 'employee' | 'employer' | 'both'
   eventDate: string
+  pinned?: boolean
   messages: ChatMessage[]
 }
