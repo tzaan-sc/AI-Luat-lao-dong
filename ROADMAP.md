@@ -388,3 +388,35 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
 3. **Bịa trích dẫn & sai mốc hiệu lực:** Luôn xác minh nguyên văn từ `vbpl.moj.gov.vn` / `congbao.chinhphu.vn`; không tin vào trí nhớ của LLM khi lập Ground Truth cho Benchmark.
 4. **Ôm đồm phạm vi:** Giữ chặt phạm vi thực nghiệm ở **Chấm dứt hợp đồng lao động** đến khi hoàn tất Phase 5; chỉ mở rộng sang tiền lương/kỷ luật lao động sau khi đã chứng minh xong phương pháp.
 5. **Thay đổi mô hình giữa chừng:** Giữ cố định cùng 1 bản `Qwen3-4B`, `BGE-M3`, `BGE Reranker` cho tất cả M1–M5 và Ablation để kết quả so sánh hợp lệ về mặt khoa học.
+
+---
+
+## LỘ TRÌNH NÂNG CẤP & CẢI THIỆN V2.0 (PHASES 7–10)
+
+> Sau khi hoàn tất toàn bộ Phases 0–6 (nghiên cứu + thực nghiệm M1–M5 + giao diện nền tảng **LaoĐộngAI** chạy `Gemini 3.5 Flash Lite`), lộ trình dưới đây tập trung khắc phục toàn bộ các điểm hạn chế đã nhận diện để đưa dự án từ bản nghiên cứu lên nền tảng LegalTech hoàn thiện (xem hướng dẫn chi tiết từng bước, kiến trúc & KPI tại [`huongdan-lotrinh/roadmap_nang_cap_v2.md`](huongdan-lotrinh/roadmap_nang_cap_v2.md)).
+> **Lưu ý khoa học:** Giữ nguyên bất biến `data/benchmark/test.jsonl` (150 câu) và kết quả Phase 5; mọi mở rộng dữ liệu/đánh giá V2 được tách riêng.
+
+### PHASE 7: Làm sạch Dữ liệu gốc, Đồng bộ Đồ thị & Mở rộng Corpus (1 tuần — Ưu tiên P0)
+- [ ] **P7.1 — Làm sạch lỗi OCR trên `legal_units.jsonl`:** Sửa các lỗi dấu PDF (đặc biệt NĐ 145/2020), giữ nguyên 100% `unit_id`, build lại `bm25_index.pkl`.
+- [ ] **P7.2 — Đồng bộ Neo4j lên đầy đủ 13+ sự kiện Ontology:** Chạy lại pipeline đồ thị từ `legal_ontology_seed.yaml` mới nhất, đảm bảo YAML ↔ Neo4j khớp tuyệt đối.
+- [ ] **P7.3 — Mở rộng Corpus v2:** Nạp thêm **Luật BHXH 41/2024/QH15**, **NĐ 12/2022/NĐ-CP** (xử phạt hành chính), **NĐ lương tối thiểu vùng hiện hành**, **TT 10/2020/TT-BLĐTBXH**.
+- [ ] **P7.4 — Mở rộng Ontology tranh chấp phổ biến:** Bổ sung kỷ luật khác (Điều 124), tai nạn lao động, hòa giải & thời hiệu khởi kiện (Điều 187–190), xử phạt hành chính.
+
+### PHASE 8: Nâng tầm Trí tuệ Truy xuất & Suy luận Pháp lý (1–2 tuần — Ưu tiên P0–P1)
+- [ ] **P8.1 — Bật Semantic Vector Search trên Web local:** Tích hợp `gemini-embedding-001` hoặc Qdrant vào `LegalRAGService` để chạy đầy đủ Dense + BM25 + Temporal + Graph cho các câu hỏi đời thường.
+- [ ] **P8.2 — Contextual Query Rewriting đa lượt:** Viết lại truy vấn theo ngữ cảnh hội thoại thay cho nối chuỗi thô ở `_compose_effective_query()`.
+- [ ] **P8.3 — Bộ Công cụ Tính toán Pháp lý Tất định (`LegalCalculatorTool`):** Tính chính xác 100% trần giờ làm thêm, lương làm thêm Điều 98, hạn báo trước theo ngày làm việc, trợ cấp thôi việc/mất việc làm và trần BHTN.
+- [ ] **P8.4 — Chế độ Suy luận Nhanh vs Chuyên sâu & Dynamic Decomposition:** Cho chọn `gemini-3.5-flash-lite` (nhanh) vs `gemini-3.8-flash` (chuyên sâu) và phân rã điều kiện động cho câu hỏi ngoài Ontology.
+
+### PHASE 9: Nâng cấp Nền tảng Web thành Sản phẩm LegalTech Thực thụ (2 tuần — Ưu tiên P1)
+- [ ] **P9.1 — Tải lên & Rà soát Hợp đồng / Quyết định (PDF, DOCX):** Đọc hợp đồng lao động / quyết định sa thải và chỉ ra điều khoản rủi ro trái BLLĐ 2019–2026.
+- [ ] **P9.2 — Streaming Phản hồi Thời gian Thực (SSE):** Stream tiến trình 4 bước thật + hiển thị chữ dần (`TTFT < 1.2s`).
+- [ ] **P9.3 — Lưu trữ Server (SQLite) & Thu thập Phản hồi `👍/👎`:** Lưu lịch sử phiên & góp ý lỗi về backend thay vì chỉ dùng `localStorage`.
+- [ ] **P9.4 — Lớp Ẩn danh Dữ liệu Nhạy cảm (PII Shield) & Xuất PDF Biên bản:** Tự che tên thật/CCCD/SĐT trước khi gửi cloud API; hỗ trợ in/xuất PDF chuyên nghiệp.
+- [ ] **P9.5 — Kiểm thử Tự động Frontend (Vitest + Playwright E2E):** Tự động hóa kiểm thử các luồng chat, Inspector và Kho Văn bản Luật.
+
+### PHASE 10: Hoàn thiện Công bố Khoa học & Vận hành Bền vững (1–2 tuần — Ưu tiên P2)
+- [ ] **P10.1 — Hoàn tất Human Evaluation mù (P5.4):** Chấm độc lập 30 ca (`human_eval_sample_30.csv`), tính Cohen's Kappa & tương quan Spearman, cập nhật vào `docs/09_final_research_report.md`.
+- [ ] **P10.2 — Đánh giá Ngoài phân phối (`OOD-50`) & Cross-LLM:** Đánh giá tổng quát trên 50 tình huống thực tế đa chủ đề, so sánh `Qwen3-4B` vs `Gemini 3.5 Flash Lite`.
+- [ ] **P10.3 — Công cụ Theo dõi Cập nhật Văn bản (`Legal Update Watcher`):** Quy trình nạp nhanh văn bản sửa đổi mới sau năm 2026 kèm cạnh `AMENDS`/`REPLACES`.
+- [ ] **P10.4 — Đóng gói Docker Production & CI/CD GitHub Actions:** `docker-compose.prod.yml` (FastAPI + Nginx React), rate-limiting & CI tự chạy `ruff` + `pytest` + `npm run build`.
