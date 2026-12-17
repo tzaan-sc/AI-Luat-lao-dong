@@ -33,6 +33,10 @@ CANONICAL_LEGAL_EVENTS: tuple[str, ...] = (
     "job_loss_allowance",
     "unemployment_benefit",
     "electronic_contract_termination",
+    "overtime_work",
+    "probation_contract",
+    "wage_and_salary_payment",
+    "annual_leave",
 )
 
 DEFAULT_REF_DATE = "2026-12-10"
@@ -264,6 +268,10 @@ _COMPLIANCE_CUES = (
     "có trái pháp luật",
     "có vi phạm",
     "có quyền sa thải",
+    "có quyền ép",
+    "có được ép",
+    "có quyền buộc",
+    "có quyền bắt",
     "có được sa thải",
     "có được đơn phương chấm dứt",
     "có quyền đơn phương",
@@ -482,6 +490,50 @@ def detect_legal_events(query: str) -> tuple[list[str], list[str]]:
     ):
         scores["employer_unilateral_termination"] += 4
 
+    # 10. Làm thêm giờ / tăng ca (Điều 107, 108 BLLĐ 2019; Điều 59, 60 NĐ 145/2020)
+    if any(
+        k in q_low
+        for k in (
+            "làm thêm giờ",
+            "làm thêm ",
+            "tăng ca",
+            "overtime",
+            "giờ làm thêm",
+            "ép làm thêm",
+            "ép buộc.*làm thêm",
+            "từ chối làm thêm",
+            "điều 107",
+            "điều 108",
+            "điều 60 nghị định 145",
+            "điều 59 nghị định 145",
+        )
+    ) or bool(re.search(r"làm\s+thêm\s+\d+\s*(?:giờ|tiếng)", q_low)):
+        scores["overtime_work"] += 6
+
+    # 11. Thử việc (Điều 24–27 BLLĐ 2019) — tránh kích nhầm câu hỏi trợ cấp thôi việc nhắc thời gian thử việc
+    if (
+        any(k in q_low for k in ("hợp đồng thử việc", "thời gian thử việc", "lương thử việc", "hủy bỏ thử việc", "điều 24", "điều 25", "điều 26", "điều 27", "thử việc"))
+        and "trợ cấp thôi việc" not in q_low
+        and "điều 46" not in q_low
+    ):
+        scores["probation_contract"] += 5
+
+    # 12. Tiền lương & kỳ hạn trả lương (Điều 90, 94, 95, 97, 98 BLLĐ 2019)
+    if (
+        any(k in q_low for k in ("trả lương", "chậm trả lương", "chậm lương", "kỳ hạn trả lương", "bảng kê trả lương", "lương tối thiểu", "điều 90", "điều 94", "điều 95", "điều 97", "điều 98"))
+        and "nghỉ ngay" not in q_low
+        and "không cần báo trước" not in q_low
+    ):
+        scores["wage_and_salary_payment"] += 4
+
+    # 13. Nghỉ hằng năm / phép năm (Điều 113 BLLĐ 2019)
+    if (
+        any(k in q_low for k in ("nghỉ hằng năm", "nghỉ phép năm", "ngày phép năm", "chưa nghỉ hết phép", "thanh toán ngày phép", "điều 113"))
+        and "đơn phương chấm dứt" not in q_low
+        and "đang nghỉ hằng năm" not in q_low
+    ):
+        scores["annual_leave"] += 5
+
     # Các chủ đề sửa đổi 2026 đặc thù (BLLĐ hợp nhất 18/VBHN-VPQH)
     if any(k in q_low for k in ("thai sản", "sinh con", "con thứ hai", "sinh đôi", "điều 139", "113/2025", "mang thai", "nuôi con dưới 12 tháng")):
         special_topics.append("maternity_art139")
@@ -502,7 +554,9 @@ def detect_legal_events(query: str) -> tuple[list[str], list[str]]:
         reverse=True,
     )
     if not ranked:
-        return ["employer_unilateral_termination"], special_topics
+        if any(k in q_low for k in ("chấm dứt", "nghỉ việc", "thôi việc", "báo trước", "hợp đồng lao động")):
+            return ["employer_unilateral_termination"], special_topics
+        return [], special_topics
     # Giữ tối đa 2 sự kiện nổi bật nhất (hỗ trợ câu hỏi đa chặng Q4_multihop)
     top_ev = [ranked[0][0]]
     if len(ranked) > 1 and ranked[1][1] >= max(3, ranked[0][1] - 2):
@@ -530,6 +584,9 @@ def extract_atomic_facts(query: str) -> list[str]:
         (r"nợ lương|không trả lương|trả lương không đúng hạn", "NSDLĐ vi phạm nghĩa vụ trả lương đúng hạn"),
         (r"tự ý bỏ việc|nghỉ không phép", "NLĐ tự ý bỏ việc"),
         (r"bằng (?:đại học )?giả|kê khai sai|thông tin không trung thực", "Cung cấp thông tin không trung thực khi giao kết HĐ"),
+        (r"làm thêm\s+\d+\s*(?:giờ|tiếng)", "Yêu cầu làm thêm giờ kéo dài"),
+        (r"không đồng ý làm thêm|từ chối làm thêm|không đồng ý.*làm thêm", "NLĐ không đồng ý / từ chối làm thêm giờ"),
+        (r"đe dọa sa thải|dọa sa thải|sa thải.*từ chối làm thêm", "NSDLĐ đe dọa sa thải vì từ chối làm thêm giờ"),
     ):
         if re.search(pat, q_low):
             facts.append(label)
@@ -544,8 +601,8 @@ Từ câu hỏi của người dùng, hãy tinh chỉnh và trả về DUY NHẤ
   * "COMPLIANCE_CHECK": tình huống cụ thể hỏi hành vi của công ty/NLĐ đúng hay trái luật, hoặc 1 cá nhân cụ thể có đủ điều kiện hưởng quyền lợi không.
   * "FACTUAL_LOOKUP": câu hỏi tra cứu chung (mức trợ cấp bao nhiêu, trường hợp nào, thủ tục gì, nghĩa vụ nào, thời điểm hiệu lực).
   * "TEMPORAL_COMPARISON": câu hỏi so sánh quy định giữa 2 mốc thời gian hoặc 2 phiên bản luật cũ và mới.
-- "legal_events": mảng 1-2 mã sự kiện hợp lệ trong danh sách:
-  ["employer_unilateral_termination", "employee_unilateral_termination", "disciplinary_dismissal", "restructuring_termination", "illegal_termination_consequences", "severance_allowance", "job_loss_allowance", "unemployment_benefit", "electronic_contract_termination"]
+- "legal_events": mảng 0-2 mã sự kiện hợp lệ trong danh sách:
+  ["employer_unilateral_termination", "employee_unilateral_termination", "disciplinary_dismissal", "restructuring_termination", "illegal_termination_consequences", "severance_allowance", "job_loss_allowance", "unemployment_benefit", "electronic_contract_termination", "overtime_work", "probation_contract", "wage_and_salary_payment", "annual_leave"]
 - "event_date": ngày xảy ra sự việc định dạng "YYYY-MM-DD" (chú ý: nếu câu nói "Ngày 28/06/2026 (trước mốc 01/07/2026)" thì event_date là "2026-06-28", KHÔNG lấy mốc tham chiếu!).
 - "comparison_date": "YYYY-MM-DD" nếu là câu hỏi so sánh 2 mốc thời gian, ngược lại null.
 - "extracted_facts": mảng các dữ kiện thực tế người dùng đã nêu trong câu hỏi (ngắn gọn, tối đa 8 mục).

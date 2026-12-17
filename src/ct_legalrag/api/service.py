@@ -268,18 +268,45 @@ class LegalRAGService:
         exc_items: list[ExceptionVerificationItem] = []
         missing_qs: list[str] = []
 
-        # Nhận diện tín hiệu dữ kiện cơ bản trên câu hỏi
+        # Nhận diện tín hiệu dữ kiện thực tế trên câu hỏi
         has_contract_type = bool(
             re.search(r"không xác định thời hạn|xác định thời hạn|\d+\s*tháng|ngắn hạn|dưới 12 tháng", q_low)
         )
         has_ground = bool(
             re.search(
                 r"kpi|không hoàn thành|ốm|tai nạn|hỏa hoạn|thiên tai|bằng .* giả|kê khai sai|"
-                r"bỏ việc|tạm hoãn|nghỉ hưu|tiết lộ bí mật|trộm cắp|cơ cấu|sáp nhập|nợ lương|không trả lương",
+                r"bỏ việc|tạm hoãn|nghỉ hưu|tiết lộ bí mật|trộm cắp|tham ô|đánh bạc|ma túy|quấy rối|"
+                r"tái phạm|cơ cấu|sáp nhập|nợ lương|không trả lương",
                 q_low,
             )
         )
         has_notice = bool(re.search(r"báo trước\s+\d+|không báo trước|nghỉ ngay", q_low))
+
+        # Tín hiệu đặc thù cho bài toán Làm thêm giờ (Điều 107–108 BLLĐ & Điều 59–60 NĐ 145)
+        is_overtime_coerced = bool(
+            re.search(
+                r"không đồng ý|từ chối làm thêm|ép buộc.*làm thêm|ép.*làm thêm|bắt buộc làm thêm|đe dọa sa thải",
+                q_low,
+            )
+        )
+        is_art108_emergency = bool(
+            re.search(r"quốc phòng|an ninh|thiên tai|hỏa hoạn|dịch bệnh|thảm họa|bảo vệ tính mạng", q_low)
+        )
+        ot_daily_m = re.search(r"làm\s+thêm\s+(\d+(?:[.,]\d+)?)\s*(?:giờ|tiếng)", q_low)
+        ot_hours_day = float(ot_daily_m.group(1).replace(",", ".")) if ot_daily_m else 0.0
+        ot_month_long = bool(re.search(r"mỗi ngày.*tháng|suốt.*tháng|trong.*tháng|cả tháng|liên tục.*tháng", q_low))
+        is_overtime_limit_exceeded = (
+            (ot_hours_day > 4.0)
+            or (ot_hours_day >= 2.0 and ot_month_long)
+            or bool(re.search(r"(?:4[1-9]|[5-9]\d|\d{3,})\s*giờ\s*/\s*tháng|vượt quá\s*40\s*giờ", q_low))
+        )
+
+        # Tín hiệu lý do sa thải KHÔNG thuộc Điều 125 (VD: từ chối làm thêm giờ)
+        has_invalid_dismissal_reason = bool(
+            re.search(r"từ chối làm thêm|không đồng ý làm thêm|vì.*làm thêm|không tăng ca", q_low)
+        )
+
+        extra_caveat_cits: list[str] = []
 
         for c in plan.required_conditions:
             cit = next((g for g in c.governed_unit_ids if g in ret_ids), None) or (
@@ -291,6 +318,72 @@ class LegalRAGService:
             if analysis.question_intent in {"FACTUAL_LOOKUP", "TEMPORAL_COMPARISON"}:
                 st = "SATISFIED"
                 rationale = f"Quy định điều chỉnh nội dung '{c.name_vi}' tại mốc áp dụng."
+            elif c.condition_id == "C_OVERTIME_CONSENT":
+                if is_overtime_coerced and not is_art108_emergency:
+                    st = "VIOLATED"
+                    rationale = (
+                        "NSDLĐ chỉ được sử dụng NLĐ làm thêm giờ khi có sự đồng ý tự nguyện của NLĐ "
+                        "(Điểm a Khoản 2 Điều 107 BLLĐ 2019 & Điều 59 NĐ 145/2020), trừ trường hợp đặc biệt tại Điều 108. "
+                        "Yêu cầu làm thêm để kịp tiến độ dự án không phải căn cứ ép buộc NLĐ."
+                    )
+                elif is_art108_emergency:
+                    st = "SATISFIED"
+                    rationale = "Thuộc trường hợp đặc biệt theo Điều 108 BLLĐ 2019 (NLĐ không được từ chối trừ khi ảnh hưởng tính mạng, sức khỏe)."
+                else:
+                    st = "MISSING_INFO"
+                    rationale = "Cần xác minh NLĐ đã đồng ý tự nguyện về thời gian, địa điểm và công việc làm thêm giờ hay chưa."
+                    missing_qs.append("NLĐ có đồng ý tự nguyện làm thêm giờ theo Điều 59 NĐ 145/2020 hay không?")
+            elif c.condition_id == "C_OVERTIME_HOUR_LIMITS":
+                if is_overtime_limit_exceeded and not is_art108_emergency:
+                    st = "VIOLATED"
+                    est_str = (
+                        f" (ước tính ~{int(ot_hours_day * 22)}–{int(ot_hours_day * 26)} giờ/tháng, vượt xa trần 40 giờ/tháng)"
+                        if ot_hours_day > 0 and ot_month_long
+                        else ""
+                    )
+                    rationale = (
+                        f"Yêu cầu làm thêm giờ có dấu hiệu vượt giới hạn luật định{est_str}: "
+                        "không quá 50% số giờ làm việc bình thường trong 01 ngày, không quá 40 giờ trong 01 tháng "
+                        "và không quá 200 giờ/năm (tối đa 300 giờ/năm trong một số trường hợp đặc thù tại Khoản 3 Điều 107 & Điều 60 NĐ 145/2020)."
+                    )
+                else:
+                    st = "SATISFIED"
+                    rationale = (
+                        "Cần bảo đảm trần làm thêm giờ theo Điều 107 BLLĐ 2019 & Điều 60 NĐ 145/2020: "
+                        "≤ 50% số giờ làm việc bình thường/ngày, ≤ 40 giờ/tháng, ≤ 200 giờ/năm (hoặc 300 giờ/năm với ngành nghề đặc thù)."
+                    )
+            elif c.condition_id == "C_OVERTIME_WAGE":
+                st = "NOT_APPLICABLE"
+                rationale = "Nếu làm thêm hợp pháp, NLĐ được trả lương tối thiểu 150% (ngày thường), 200% (ngày nghỉ tuần), 300% (lễ, tết) theo Điều 98 BLLĐ."
+            elif c.condition_id == "C_DISMISSAL_GROUND":
+                if has_invalid_dismissal_reason and not is_art108_emergency:
+                    st = "VIOLATED"
+                    rationale = (
+                        "Từ chối làm thêm giờ thông thường KHÔNG thuộc 04 nhóm căn cứ xử lý kỷ luật sa thải tại Điều 125 BLLĐ 2019. "
+                        "Doanh nghiệp không được quyền sa thải NLĐ vì lý do này (lưu ý: kỷ luật sa thải là chế định độc lập, khác với đơn phương chấm dứt HĐLĐ tại Điều 36)."
+                    )
+                elif not has_ground:
+                    st = "MISSING_INFO"
+                    rationale = "Tình huống chưa nêu rõ hành vi vi phạm cụ thể của NLĐ có thuộc một trong 04 căn cứ sa thải tại Điều 125 BLLĐ 2019 hay không."
+                    missing_qs.append("Hành vi vi phạm cụ thể của NLĐ có thuộc 04 trường hợp sa thải tại Điều 125 BLLĐ 2019 không?")
+                else:
+                    st = "SATISFIED"
+                    rationale = "Đã nêu hành vi cần đối chiếu trực tiếp với 04 căn cứ áp dụng hình thức sa thải tại Điều 125 BLLĐ 2019."
+            elif c.condition_id == "C_DISCIPLINARY_PROCEDURE":
+                st = "NOT_APPLICABLE" if has_invalid_dismissal_reason else "SATISFIED"
+                rationale = (
+                    "Ngoài căn cứ Điều 125, nếu xử lý kỷ luật còn bắt buộc tuân thủ nguyên tắc tại Khoản 1 Điều 122 BLLĐ 2019 "
+                    "(NSDLĐ chứng minh lỗi, có mặt tổ chức đại diện NLĐ tại cơ sở, NLĐ tự bào chữa, lập biên bản)."
+                )
+            elif c.condition_id == "C_DISCIPLINARY_MEETING_PROCEDURE":
+                st = "NOT_APPLICABLE" if has_invalid_dismissal_reason else "SATISFIED"
+                rationale = (
+                    "Theo Khoản 2 Điều 70 Nghị định 145/2020/NĐ-CP, NSDLĐ phải thông báo họp xử lý kỷ luật trước ít nhất "
+                    "05 ngày làm việc (quy định riêng tại NĐ 145/2020, không nằm ở Khoản 1 Điều 122 BLLĐ)."
+                )
+            elif c.condition_id == "C_DISCIPLINARY_STATUTE_LIMITATION":
+                st = "NOT_APPLICABLE" if has_invalid_dismissal_reason else "SATISFIED"
+                rationale = "Thời hiệu xử lý kỷ luật lao động là 06 tháng (12 tháng với vi phạm về tài chính, tài sản, bí mật công nghệ/kinh doanh) theo Điều 123 BLLĐ 2019."
             elif c.condition_id == "C_ER_LEGAL_GROUND" and not has_ground:
                 st = "MISSING_INFO"
                 rationale = "Tình huống chưa nêu rõ căn cứ/lý do chấm dứt HĐLĐ theo khoản 1 Điều 36 BLLĐ."
@@ -314,7 +407,7 @@ class LegalRAGService:
                     category=c.category,
                     is_mandatory=c.is_mandatory,
                     status=st,  # type: ignore[arg-type]
-                    citation=cit if cit in ret_ids else None,
+                    citation=cit if (cit and cit in ret_ids) else (cit if cit in self.kb.unit_map else None),
                     rationale=rationale,
                     evidence_missing=(cit not in ret_ids),
                 )
@@ -325,6 +418,21 @@ class LegalRAGService:
                 r"mang thai|nghỉ thai sản|nuôi con dưới 12 tháng|nuôi con 0?\d\s*tháng|con nhỏ dưới 12 tháng",
                 "TRIGGERED_VIOLATED",
                 "NLĐ thuộc nhóm bảo vệ đặc biệt (mang thai / nghỉ thai sản / nuôi con dưới 12 tháng tuổi) theo khoản 3 Điều 37 & Điều 137 BLLĐ.",
+            ),
+            "E_DISCIPLINARY_MATERNITY_PROTECTION": (
+                r"mang thai|nghỉ thai sản|nuôi con dưới 12 tháng|nuôi con 0?\d\s*tháng|con nhỏ dưới 12 tháng",
+                "TRIGGERED_VIOLATED",
+                "Cấm xử lý kỷ luật lao động (kể cả sa thải) đối với lao động nữ mang thai, nghỉ thai sản hoặc nuôi con dưới 12 tháng tuổi theo Khoản 4 Điều 122 & Khoản 3 Điều 137 BLLĐ 2019.",
+            ),
+            "E_DISCIPLINARY_PROHIBITED_PERIODS": (
+                r"đang nằm viện|đang điều trị|tạm giữ|tạm giam|đang nghỉ hằng năm|nghỉ phép năm",
+                "TRIGGERED_VIOLATED",
+                "NLĐ đang trong thời gian tạm cấm xử lý kỷ luật lao động theo Khoản 4 Điều 122 BLLĐ 2019.",
+            ),
+            "E_OVERTIME_PROHIBITED_MATERNITY": (
+                r"mang thai|nuôi con dưới 12 tháng|nuôi con 0?\d\s*tháng",
+                "TRIGGERED_VIOLATED",
+                "Cấm sử dụng lao động nữ mang thai từ tháng thứ 7 hoặc NLĐ đang nuôi con dưới 12 tháng tuổi làm thêm giờ khi chưa có sự đồng ý (Khoản 1 Điều 137 BLLĐ 2019).",
             ),
             "E_ILLNESS_ACCIDENT_TREATMENT": (
                 r"đang nằm viện|đang điều trị|bị tai nạn lao động",
@@ -354,10 +462,28 @@ class LegalRAGService:
         }
 
         for e in plan.potential_exceptions:
-            cit = next((g for g in e.governed_unit_ids if g in ret_ids), None)
+            cit = next((g for g in e.governed_unit_ids if g in ret_ids), None) or (
+                e.governed_unit_ids[0] if e.governed_unit_ids and e.governed_unit_ids[0] in self.kb.unit_map else None
+            )
             st = "NOT_APPLICABLE"
             rationale = f"Không phát hiện tình tiết kích hoạt '{e.name_vi}' trong dữ kiện nêu ra."
-            if e.exception_id in exc_triggers:
+            if e.exception_id == "E_OVERTIME_SPECIAL_MANDATORY_ART108":
+                if is_art108_emergency:
+                    st = "TRIGGERED_WAIVED"
+                    rationale = "Tình huống có yếu tố đặc biệt theo Điều 108 BLLĐ 2019 (quốc phòng, an ninh, thiên tai, hỏa hoạn, dịch bệnh, thảm họa) nên NSDLĐ được huy động làm thêm không giới hạn."
+                else:
+                    st = "NOT_APPLICABLE"
+                    rationale = (
+                        "Ngoại lệ duy nhất cho phép NSDLĐ yêu cầu làm thêm không cần đồng ý là Điều 108 BLLĐ 2019 "
+                        "(quốc phòng, an ninh, thiên tai, hỏa hoạn, dịch bệnh, thảm họa). Tiến độ dự án thông thường không thuộc trường hợp này."
+                    )
+                    if is_overtime_coerced:
+                        missing_qs.append(
+                            "Công ty có thuộc trường hợp đặc biệt được huy động làm thêm giờ không cần sự đồng ý theo Điều 108 BLLĐ 2019 (thiên tai, hỏa hoạn, dịch bệnh, phòng chống thảm họa, quốc phòng - an ninh) hay không?"
+                        )
+                        if cit:
+                            extra_caveat_cits.append(cit)
+            elif e.exception_id in exc_triggers:
                 pat, trig_st, trig_msg = exc_triggers[e.exception_id]
                 if re.search(pat, q_low):
                     # Lưu ý ca biên ốm quá nửa thời hạn HĐ (Điều 36.1.b)
@@ -367,8 +493,11 @@ class LegalRAGService:
                     else:
                         st = trig_st
                         rationale = trig_msg
+
+            # CHỈ hỏi bổ sung nhóm bảo vệ Điều 37 khi đúng phạm vi đơn phương chấm dứt của NSDLĐ (KHÔNG hỏi nhầm sang kỷ luật sa thải!)
             if (
                 analysis.question_intent == "COMPLIANCE_CHECK"
+                and "employer_unilateral_termination" in analysis.legal_events
                 and not has_ground
                 and e.exception_id == "E_MATERNITY_AND_CHILD_UNDER_12M"
                 and st == "NOT_APPLICABLE"
@@ -385,7 +514,7 @@ class LegalRAGService:
                     status=st,  # type: ignore[arg-type]
                     citation=cit,
                     rationale=rationale,
-                    evidence_missing=(cit is None),
+                    evidence_missing=(cit not in ret_ids),
                 )
             )
 
@@ -398,6 +527,7 @@ class LegalRAGService:
             preliminary_verdict=consistent,
             consistent_verdict=consistent,
             guard_reason=reason,
+            added_unit_ids=extra_caveat_cits,
             missing_info_questions=list(dict.fromkeys(missing_qs)),
         )
 
@@ -469,16 +599,26 @@ class LegalRAGService:
                 cit_txt = f" *({format_unit_display_label(c.citation)})*" if c.citation else ""
                 sections.append(f"- **{c.description}**{cit_txt}: {c.rationale}")
 
-        active_excs = [e for e in matrix.exceptions if e.status != "NOT_APPLICABLE"]
+        active_excs = [
+            e
+            for e in matrix.exceptions
+            if e.status != "NOT_APPLICABLE" or e.exception_id == "E_OVERTIME_SPECIAL_MANDATORY_ART108"
+        ]
         if active_excs:
-            sections.append("\n**2. Rà soát ngoại lệ & trường hợp bảo vệ đặc biệt**")
+            sections.append("\n**2. Rà soát ngoại lệ & lưu ý quan trọng**")
             for e in active_excs:
                 cit_txt = f" *({format_unit_display_label(e.citation)})*" if e.citation else ""
                 sections.append(f"- **{e.description}**{cit_txt}: {e.rationale}")
 
+        if "disciplinary_dismissal" in analysis.legal_events:
+            sections.append(
+                "\n• **Lưu ý phân biệt chế định:** *Xử lý kỷ luật sa thải* (Điều 122, 123, 125 BLLĐ 2019 & Điều 70 NĐ 145/2020) "
+                "là chế định độc lập, **khác với** *Đơn phương chấm dứt hợp đồng lao động* (Điều 36, 37 BLLĐ 2019)."
+            )
+
         if cited_ids:
-            sections.append("\n**3. Trích yếu quy định áp dụng trực tiếp**")
-            for uid in cited_ids[:3]:
+            sections.append("\n**3. Trích yếu văn bản pháp luật áp dụng trực tiếp**")
+            for uid in cited_ids[:4]:
                 u = self.kb.unit_map.get(uid)
                 if not u:
                     continue
@@ -563,13 +703,13 @@ class LegalRAGService:
             except Exception:
                 matrix = self._build_offline_verified_matrix(effective_query, analysis, plan, bundle)
                 cited_ids = sanitize_citations(
-                    [], ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
+                    list(matrix.added_unit_ids), ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
                 )
                 answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
         else:
             matrix = self._build_offline_verified_matrix(effective_query, analysis, plan, bundle)
             cited_ids = sanitize_citations(
-                [], ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
+                list(matrix.added_unit_ids), ret_uids, matrix, self.kb.unit_map, allowed_dates=allowed_dates
             )
             answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
 

@@ -331,17 +331,27 @@ class CTTemporalGraphRetriever:
                         target_map[suid].add(sq.target_id)
                         seed_priority_uids.append(suid)
 
-        candidates = reciprocal_rank_fusion(ranked_lists, k=self.rrf_k, top_n=24) if ranked_lists else []
+        candidates = reciprocal_rank_fusion(ranked_lists, k=self.rrf_k, top_n=28) if ranked_lists else []
         cand_map = {c["unit_id"]: c for c in candidates}
+
+        # Bảo vệ top kết quả truy xuất trực tiếp từ câu hỏi gốc (chống "đường hầm Ontology" khi hỏi đa chủ đề)
+        direct_top_uids: list[str] = []
+        for src in (dense_hits[:4], bm25_hits[:4]):
+            for hit in src:
+                uid = hit["unit_id"]
+                if uid not in direct_top_uids:
+                    direct_top_uids.append(uid)
+                if uid in cand_map:
+                    cand_map[uid]["seed_boost"] = max(float(cand_map[uid].get("seed_boost", 0.0)), 0.010)
 
         # Đưa các Ontology Seed Units hợp lệ vào bể ứng viên kèm nhãn điều kiện/ngoại lệ
         for suid in dict.fromkeys(seed_priority_uids):
             if suid in cand_map:
-                cand_map[suid]["seed_boost"] = 0.025
+                cand_map[suid]["seed_boost"] = max(float(cand_map[suid].get("seed_boost", 0.0)), 0.016)
             else:
                 u = dict(self.unit_map[suid])
-                u["rrf_score"] = 0.015
-                u["seed_boost"] = 0.025
+                u["rrf_score"] = 0.014
+                u["seed_boost"] = 0.016
                 cand_map[suid] = u
                 candidates.append(u)
 
@@ -380,6 +390,28 @@ class CTTemporalGraphRetriever:
                 if p["unit_id"] in target_map and p["unit_id"] not in selected_ids:
                     selected.append(p)
                     selected_ids.add(p["unit_id"])
+
+        # Bảo lưu tối thiểu 2 slot cho kết quả truy xuất trực tiếp từ câu hỏi gốc (chống lọt điều luật liên ngành)
+        if slice_top_k >= 6:
+            direct_in_selected = sum(1 for uid in direct_top_uids[:4] if uid in selected_ids)
+            if direct_in_selected < 2:
+                for duid in direct_top_uids[:4]:
+                    if duid in selected_ids or duid not in cand_map:
+                        continue
+                    if len(selected) < slice_top_k:
+                        selected.append(cand_map[duid])
+                        selected_ids.add(duid)
+                    else:
+                        # Thay thế phần tử cuối không thuộc direct_top_uids
+                        for ridx in range(len(selected) - 1, -1, -1):
+                            if selected[ridx]["unit_id"] not in direct_top_uids[:4]:
+                                selected_ids.discard(selected[ridx]["unit_id"])
+                                selected[ridx] = cand_map[duid]
+                                selected_ids.add(duid)
+                                break
+                    direct_in_selected += 1
+                    if direct_in_selected >= 2:
+                        break
 
         # Lấp đầy các slot còn lại theo thứ tự rerank
         for p in reranked:

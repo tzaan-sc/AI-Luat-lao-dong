@@ -14,7 +14,7 @@ def test_api_health_and_metadata() -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert data["corpus_units"] == 3976
-    assert data["ontology_events"] == 9
+    assert data["ontology_events"] >= 13
     assert data["services"]["bm25"]["status"] == "ok"
 
 
@@ -114,3 +114,55 @@ def test_api_statute_library_and_multiturn_followup() -> None:
     )
     assert followup.status_code == 200
     assert followup.json()["predicted_verdict"] == "ILLEGAL"
+
+
+def test_overtime_coercion_and_dismissal_threat_legal_accuracy() -> None:
+    """Kiểm chứng tình huống thực tế: ép làm thêm 4h/ngày suốt 1 tháng + đe dọa sa thải -> ILLEGAL, đúng Điều 107/108/125, không nhầm Điều 37."""
+    resp = client.post(
+        "/api/v1/query",
+        json={
+            "query": (
+                "Tình huống: Công ty A yêu cầu nhân viên B làm thêm 4 giờ mỗi ngày sau giờ hành chính "
+                "trong suốt một tháng để kịp tiến độ dự án. Tuy nhiên, B không đồng ý làm thêm và bị công ty "
+                "đe dọa sa thải nếu từ chối. Câu hỏi: Công ty A có quyền ép buộc nhân viên B làm thêm giờ và "
+                "sa thải B vì lý do từ chối làm thêm hay không? Vì sao?"
+            ),
+            "event_date": "2026-05-10",
+            "use_llm": False,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["predicted_verdict"] == "ILLEGAL"
+    assert "overtime_work" in data["legal_events"]
+    assert "disciplinary_dismissal" in data["legal_events"]
+    cited_ids = [c["unit_id"] for c in data["citations"]]
+    assert any("Art107" in u for u in cited_ids)
+    assert any("Art108" in u for u in cited_ids)
+    assert any("Art125" in u for u in cited_ids)
+    # Không được nhầm Điều 37 (đơn phương chấm dứt) vào kỷ luật sa thải!
+    assert not any("Art37" in u for u in cited_ids)
+    # Câu hỏi làm rõ phải đánh đúng ngoại lệ Điều 108, không hỏi lan man sang mang thai/Điều 37
+    assert any("108" in q for q in data["missing_info_questions"])
+    assert not any("Điều 37" in q for q in data["missing_info_questions"])
+
+
+def test_disciplinary_procedure_separates_art122_and_nd145_art70() -> None:
+    """Đảm bảo tách bạch Khoản 1 Điều 122 BLLĐ (nguyên tắc) và Khoản 2 Điều 70 NĐ 145/2020 (báo trước 5 ngày làm việc)."""
+    resp = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Trình tự, thủ tục và thời hạn báo trước cuộc họp xử lý kỷ luật sa thải người lao động được quy định như thế nào?",
+            "event_date": "2026-05-10",
+            "use_llm": False,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    cond_map = {c["condition_id"]: c for c in data["conditions"]}
+    assert "C_DISCIPLINARY_PROCEDURE" in cond_map
+    assert "C_DISCIPLINARY_MEETING_PROCEDURE" in cond_map
+    assert "5 ngày" not in cond_map["C_DISCIPLINARY_PROCEDURE"]["description"]
+    assert cond_map["C_DISCIPLINARY_MEETING_PROCEDURE"]["citation"] is not None
+    assert "145-2020-ND-CP:v2021:Art70" in cond_map["C_DISCIPLINARY_MEETING_PROCEDURE"]["citation"]
+    assert not any(e["exception_id"] == "E_MATERNITY_AND_CHILD_UNDER_12M" for e in data["exceptions"])
