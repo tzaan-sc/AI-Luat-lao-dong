@@ -194,7 +194,14 @@ NGUYÊN TẮC BẮT BUỘC:
 5. PHÂN BIỆT RÕ Ý ĐỊNH CÂU HỎI:
    - Nếu `Ý định câu hỏi` là `FACTUAL_LOOKUP` hoặc `TEMPORAL_COMPARISON` -> `preliminary_verdict` BẮT BUỘC là `"FACTUAL_EXPLANATION"`.
    - Nếu `Ý định câu hỏi` là `COMPLIANCE_CHECK` -> chọn `"LEGAL"`, `"ILLEGAL"`, hoặc `"CONDITIONAL_NEED_INFO"`.
-6. CÂU TRẢ LỜI BÁM SÁT NGUYÊN VĂN PHÁP LUẬT & DỄ ĐỌC: Trong `answer_text`, viết rõ ràng như bản phân tích của luật sư lao động, có xuống dòng (`\n\n`), tiêu đề đậm (`**1. ...**`) và gạch đầu dòng (`- `) cho từng ý; trả lời trực tiếp từng ý hỏi, nêu đúng con số/giới hạn/mốc thời hiệu, phân biệt chế định pháp lý nếu dễ nhầm lẫn, và dẫn chiếu chính xác tới từng khoản/điều của văn bản áp dụng.
+6. CHẶT CHẼ NGÔN TỪ PHÁP LÝ (CHUẨN LUẬT HỌC — KHÔNG ĐỂ BỊ BẮT LỖI KHI HỎI SÂU):
+   - **Không dùng từ tuyệt đối hóa** như *"ngoại lệ duy nhất"* hay *"tuyệt đối không còn trường hợp nào khác"*; luôn bám sát văn phong luật: **"Trừ các trường hợp đặc biệt quy định tại Điều ..., ..."**
+   - **Phân biệt rõ giữa *đe dọa / yêu cầu / dự định* với *quyết định đã thực hiện trên thực tế***: hành vi *đe dọa sa thải* chưa tự động đồng nghĩa với một quyết định sa thải đã ban hành; phải lập luận chặt chẽ: **"Nếu NSDLĐ thực sự thực hiện việc sa thải chỉ vì lý do ... thì quyết định sa thải không có căn cứ theo Điều 125 và bị coi là trái pháp luật."**
+   - **Không bỏ sót bất kỳ tình tiết định lượng / thời lượng / mốc thời gian nào trong tình huống**: mọi con số người dùng nêu (VD: *làm thêm 4 giờ/ngày trong suốt 1 tháng*, *báo trước 15 ngày*, *nuôi con 8 tháng tuổi*...) BẮT BUỘC phải được đối chiếu cụ thể với ngưỡng luật định (VD: *không quá 50% số giờ làm việc bình thường/ngày, không quá 40 giờ/tháng, không quá 200 giờ/năm hoặc tối đa 300 giờ/năm trong một số trường hợp đặc thù*).
+7. CẤU TRÚC TRÌNH BÀY `answer_text` THEO CHUẨN IRAC DỄ ĐỌC:
+   - Mở đầu bằng kết luận tổng quát ngắn gọn, dứt khoát.
+   - Tách rõ từng ý hỏi của người dùng bằng tiêu đề đậm (`**1. ...**`, `**2. ...**`): mỗi mục mở đầu bằng **Có / Không / Phụ thuộc điều kiện**, tiếp theo là **Căn cứ pháp lý** (Điểm, Khoản, Điều, tên văn bản đầy đủ) → **Áp dụng vào tình huống** → **Tiểu kết**.
+   - Luôn có mục **`**Lưu ý quan trọng**`** ở cuối để phân tích các tình tiết định lượng bổ sung trong đề bài (giới hạn giờ/thời hạn/thủ tục liên quan) và phân biệt chế định pháp lý nếu dễ nhầm lẫn. Dùng xuống dòng (`\n\n`) và gạch đầu dòng (`- `) mạch lạc.
 
 Trả về DUY NHẤT 1 JSON hợp lệ:
 {

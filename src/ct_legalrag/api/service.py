@@ -477,8 +477,9 @@ class LegalRAGService:
                 else:
                     st = "NOT_APPLICABLE"
                     rationale = (
-                        "Ngoại lệ duy nhất cho phép NSDLĐ yêu cầu làm thêm không cần đồng ý là Điều 108 BLLĐ 2019 "
-                        "(quốc phòng, an ninh, thiên tai, hỏa hoạn, dịch bệnh, thảm họa). Tiến độ dự án thông thường không thuộc trường hợp này."
+                        "Trừ các trường hợp đặc biệt được quy định tại Điều 108 BLLĐ 2019 "
+                        "(quốc phòng, an ninh, thiên tai, hỏa hoạn, dịch bệnh, thảm họa), NSDLĐ phải có sự đồng ý của NLĐ khi làm thêm giờ. "
+                        "Tiến độ dự án thông thường không thuộc các trường hợp đặc biệt này."
                     )
                     if is_overtime_coerced:
                         missing_qs.append(
