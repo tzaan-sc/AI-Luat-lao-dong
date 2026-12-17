@@ -213,3 +213,36 @@ def test_live_llm_mode_contract(monkeypatch) -> None:
     assert data["mode"] == "live_llm"
     assert data["predicted_verdict"] == "ILLEGAL"
     assert "không được ép buộc" in data["answer_text"]
+
+
+def test_llm_client_auto_fallback_on_429(monkeypatch) -> None:
+    """Đảm bảo khi model chính chạm 429 rate-limit, client tự xoay sang model dự phòng trong LLM_FALLBACK_MODELS."""
+    from ct_legalrag.config import Settings
+    from ct_legalrag.generation.llm_client import UnifiedKaggleAIClient
+
+    cfg = Settings(
+        llm_base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        llm_api_key="dummy-key",
+        llm_model="gemini-3.5-flash-lite",
+        llm_fallback_models="gemini-3.1-flash-lite,gemma-4-31b-it",
+    )
+    ai = UnifiedKaggleAIClient(cfg)
+    called: list[str] = []
+
+    def fake_single(model_name, *args, **kwargs):
+        called.append(model_name)
+        if model_name == "gemini-3.5-flash-lite":
+            raise RuntimeError("Error code: 429 - RESOURCE_EXHAUSTED")
+        return {
+            "parsed": {"preliminary_verdict": "LEGAL"},
+            "raw_text": '{"preliminary_verdict":"LEGAL"}',
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "model_used": model_name,
+        }
+
+    monkeypatch.setattr(ai, "_call_single_model", fake_single)
+    out = ai.chat_json("sys", "usr")
+    assert called == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert out["model_used"] == "gemini-3.1-flash-lite"
+    assert out["parsed"]["preliminary_verdict"] == "LEGAL"

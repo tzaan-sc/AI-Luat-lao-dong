@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = "ollama"
     llm_model: str = "qwen3:4b"
+    llm_fallback_models: str = ""  # Danh sách model dự phòng phân cách dấu phẩy khi gặp lỗi 429/quota
     llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     llm_max_tokens: int = 2048
     llm_timeout_seconds: int = 120

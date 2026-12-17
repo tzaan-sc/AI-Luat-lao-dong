@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
@@ -10,6 +11,8 @@ import httpx
 from openai import OpenAI
 
 from ct_legalrag.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
 
 THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.S | re.I)
 JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.S | re.I)
@@ -115,47 +118,73 @@ class UnifiedKaggleAIClient:
         if self.cfg.llm_api_key:
             self._headers["Authorization"] = f"Bearer {self.cfg.llm_api_key}"
 
-    def chat_json(
+    def _candidate_models(self) -> list[str]:
+        raw = [self.cfg.llm_model] + [
+            m.strip() for m in (self.cfg.llm_fallback_models or "").split(",") if m.strip()
+        ]
+        return list(dict.fromkeys(m for m in raw if m))
+
+    def _call_single_model(
         self,
+        model_name: str,
         system_prompt: str,
         user_prompt: str,
         *,
-        temperature: float | None = None,
-        max_tokens: int | None = None,
-        seed: int | None = None,
-        disable_think: bool = True,
+        temperature: float | None,
+        max_tokens: int | None,
+        seed: int | None,
+        disable_think: bool,
     ) -> dict[str, Any]:
-        """Gọi LLM OpenAI-compatible (Gemini, Groq, Qwen3/vLLM, Ollama) trả về dict chuẩn."""
         base_low = (self.cfg.llm_base_url or "").lower()
-        model_low = (self.cfg.llm_model or "").lower()
-        is_gemini = "generativelanguage.googleapis.com" in base_low or model_low.startswith("gemini")
+        model_low = model_name.lower()
+        is_google_api = "generativelanguage.googleapis.com" in base_low or model_low.startswith(
+            ("gemini", "gemma")
+        )
+        is_gemma = model_low.startswith("gemma")
         is_qwen3 = "qwen3" in model_low
 
-        u_content = f"/no_think\n{user_prompt}" if (disable_think and is_qwen3) else user_prompt
+        # Gemma 4 trên Free Tier có trần 16K TPM -> giới hạn độ dài prompt an toàn để tránh 429 TPM
+        effective_user = user_prompt[:11000] if is_gemma and len(user_prompt) > 11000 else user_prompt
+        u_content = f"/no_think\n{effective_user}" if (disable_think and is_qwen3) else effective_user
+
         eff_max_tokens = max_tokens or self.cfg.llm_max_tokens
-        if is_gemini:
+        if is_google_api and not is_gemma:
             eff_max_tokens = max(eff_max_tokens, 2048)
 
-        kwargs: dict[str, Any] = {
-            "model": self.cfg.llm_model,
-            "temperature": self.cfg.llm_temperature if temperature is None else temperature,
-            "max_tokens": eff_max_tokens,
-            "messages": [
+        messages = (
+            [{"role": "user", "content": f"{system_prompt}\n\n{u_content}"}]
+            if is_gemma
+            else [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": u_content},
-            ],
-            "response_format": {"type": "json_object"},
+            ]
+        )
+
+        kwargs: dict[str, Any] = {
+            "model": model_name,
+            "temperature": self.cfg.llm_temperature if temperature is None else temperature,
+            "max_tokens": eff_max_tokens,
+            "messages": messages,
         }
-        if not is_gemini:
+        if not is_gemma:
+            kwargs["response_format"] = {"type": "json_object"}
+        if not is_google_api:
             kwargs["seed"] = self.cfg.random_seed if seed is None else seed
 
         try:
             resp = self.llm_client.chat.completions.create(**kwargs)
-        except Exception:
-            # Fallback tương thích nếu provider không hỗ trợ response_format hoặc seed
-            kwargs.pop("response_format", None)
-            kwargs.pop("seed", None)
-            resp = self.llm_client.chat.completions.create(**kwargs)
+        except Exception as first_exc:
+            # Nếu lỗi 429 / quota / 503 / model không tồn tại -> ném ra ngay để chuyển model dự phòng
+            err_low = str(first_exc).lower()
+            if any(k in err_low for k in ("429", "rate limit", "resource_exhausted", "quota", "503", "overloaded", "not found", "404")):
+                raise
+            # Ngược lại thử bỏ response_format & seed cho các provider hạn chế tham số
+            if "response_format" in kwargs or "seed" in kwargs:
+                kwargs.pop("response_format", None)
+                kwargs.pop("seed", None)
+                resp = self.llm_client.chat.completions.create(**kwargs)
+            else:
+                raise
 
         raw = resp.choices[0].message.content or ""
         usage = resp.usage
@@ -166,7 +195,46 @@ class UnifiedKaggleAIClient:
             "raw_text": strip_qwen_think(raw),
             "prompt_tokens": p_tok,
             "completion_tokens": c_tok,
+            "model_used": model_name,
         }
+
+    def chat_json(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        seed: int | None = None,
+        disable_think: bool = True,
+    ) -> dict[str, Any]:
+        """Gọi LLM OpenAI-compatible kèm Auto-Fallback khi gặp lỗi 429/quota/503."""
+        candidates = self._candidate_models()
+        last_exc: Exception | None = None
+        for idx, model_name in enumerate(candidates):
+            try:
+                return self._call_single_model(
+                    model_name,
+                    system_prompt,
+                    user_prompt,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    seed=seed,
+                    disable_think=disable_think,
+                )
+            except Exception as exc:
+                last_exc = exc
+                if idx + 1 < len(candidates):
+                    logger.warning(
+                        "LLM model '%s' failed (%s); falling back to '%s'",
+                        model_name,
+                        str(exc)[:180],
+                        candidates[idx + 1],
+                    )
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     def embed_query(self, query: str) -> list[float]:
         """Tạo vector BGE-M3 cho 1 câu truy vấn qua Kaggle Gateway `/v1/embeddings`."""

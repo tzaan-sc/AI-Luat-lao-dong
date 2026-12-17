@@ -194,7 +194,7 @@ NGUYÊN TẮC BẮT BUỘC:
 5. PHÂN BIỆT RÕ Ý ĐỊNH CÂU HỎI:
    - Nếu `Ý định câu hỏi` là `FACTUAL_LOOKUP` hoặc `TEMPORAL_COMPARISON` -> `preliminary_verdict` BẮT BUỘC là `"FACTUAL_EXPLANATION"`.
    - Nếu `Ý định câu hỏi` là `COMPLIANCE_CHECK` -> chọn `"LEGAL"`, `"ILLEGAL"`, hoặc `"CONDITIONAL_NEED_INFO"`.
-6. CÂU TRẢ LỜI BÁM SÁT NGUYÊN VĂN PHÁP LUẬT: Trong `answer_text`, viết rõ ràng như bản phân tích của luật sư lao động: trả lời trực tiếp từng ý hỏi, nêu đúng con số/giới hạn/mốc thời hiệu, phân biệt chế định pháp lý nếu dễ nhầm lẫn, và dẫn chiếu chính xác tới từng khoản/điều của văn bản áp dụng.
+6. CÂU TRẢ LỜI BÁM SÁT NGUYÊN VĂN PHÁP LUẬT & DỄ ĐỌC: Trong `answer_text`, viết rõ ràng như bản phân tích của luật sư lao động, có xuống dòng (`\n\n`), tiêu đề đậm (`**1. ...**`) và gạch đầu dòng (`- `) cho từng ý; trả lời trực tiếp từng ý hỏi, nêu đúng con số/giới hạn/mốc thời hiệu, phân biệt chế định pháp lý nếu dễ nhầm lẫn, và dẫn chiếu chính xác tới từng khoản/điều của văn bản áp dụng.
 
 Trả về DUY NHẤT 1 JSON hợp lệ:
 {
