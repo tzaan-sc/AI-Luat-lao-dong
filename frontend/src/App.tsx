@@ -840,9 +840,23 @@ export function App() {
                                 <strong className="assistant-name">LaoĐộngAI</strong>
                                 <span className="msg-time">{formatTimeVi(msg.timestamp)}</span>
                                 {msg.response && (
-                                  <span className="latency-chip">
-                                    {msg.response.latency_sec.toFixed(1)}s • Mốc {formatDateVi(msg.response.event_date)}
-                                  </span>
+                                  <>
+                                    <span
+                                      className={`mode-chip ${
+                                        msg.response.mode === 'live_llm' ? 'mode-live' : 'mode-offline'
+                                      }`}
+                                      title={
+                                        msg.response.mode === 'live_llm'
+                                          ? 'Đang suy luận bằng mô hình ngôn ngữ (LLM) kết hợp kiểm chứng điều kiện'
+                                          : 'Đang chạy bộ kiểm chứng quy tắc nội bộ (chưa kết nối LLM trong .env)'
+                                      }
+                                    >
+                                      {msg.response.mode === 'live_llm' ? 'AI LLM' : 'Chế độ Offline'}
+                                    </span>
+                                    <span className="latency-chip">
+                                      {msg.response.latency_sec.toFixed(1)}s • Mốc {formatDateVi(msg.response.event_date)}
+                                    </span>
+                                  </>
                                 )}
                               </div>
 
@@ -894,7 +908,7 @@ export function App() {
 
                                 {msg.response && msg.response.citations.length > 0 && (
                                   <div className="inline-cits">
-                                    {msg.response.citations.slice(0, 5).map((cit) => (
+                                    {msg.response.citations.slice(0, 6).map((cit) => (
                                       <button
                                         key={cit.unit_id}
                                         className="cit-chip"

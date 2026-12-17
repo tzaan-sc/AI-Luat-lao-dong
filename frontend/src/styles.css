@@ -802,6 +802,15 @@ body {
   border-radius: 999px;
 }
 
+.mode-chip {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.mode-live { background: var(--ok-bg); color: var(--ok); }
+.mode-offline { background: var(--warn-bg); color: var(--warn); }
+
 .assistant-card {
   width: 100%;
   background: var(--surface);

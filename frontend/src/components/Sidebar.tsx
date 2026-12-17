@@ -268,10 +268,23 @@ export function Sidebar({
           </button>
 
           <div className="sidebar-bottom-row">
-            <div className="engine-status" title={health ? 'Backend API đang hoạt động' : 'Đang kết nối'}>
-              <span className={`status-dot ${health ? 'dot-ok' : 'dot-warn'}`} />
+            <div
+              className="engine-status"
+              title={
+                !health
+                  ? 'Đang kết nối Backend FastAPI (:8000)'
+                  : llmOnline
+                    ? `LLM trực tuyến: ${health.services.llm.detail}`
+                    : 'Đang chạy bộ phân tích quy tắc Offline — cấu hình LLM_BASE_URL trong .env để bật suy luận LLM đầy đủ'
+              }
+            >
+              <span className={`status-dot ${!health ? 'dot-muted' : llmOnline ? 'dot-ok' : 'dot-warn'}`} />
               <span>
-                {!health ? 'Đang kết nối...' : llmOnline ? 'Qwen3-4B Trực tuyến' : 'Sẵn sàng • BLLĐ 2026'}
+                {!health
+                  ? 'Đang kết nối...'
+                  : llmOnline
+                    ? `AI Trực tuyến • ${health.services.llm.detail.split('/').pop()}`
+                    : 'Tra cứu nhanh (chưa bật LLM)'}
               </span>
             </div>
             <button
