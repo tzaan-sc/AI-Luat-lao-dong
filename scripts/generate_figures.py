@@ -161,8 +161,59 @@ def plot_category_and_role() -> None:
     plt.close(fig)
 
 
+def plot_chunking_comparison() -> None:
+    p = EXP_DIR / "chunking_eval_table.csv"
+    if not p.exists():
+        return
+    rows = [r for r in read_csv("chunking_eval_table.csv") if r["mode"] == "hybrid_temporal_rerank_test"]
+    if not rows:
+        return
+    names = ["Fixed-512\n(1,845 ch)", "Fixed-1024\n(924 ch)", "Article-only\n(728 ch)", "Hierarchical\n(CT-LegalRAG)"]
+    boundary = [float(r["boundary_integrity"]) * 100 for r in rows]
+    exact_r5 = [float(r["exact_unit_recall@5"]) * 100 for r in rows]
+    art_r5 = [float(r["article_recall@5"]) * 100 for r in rows]
+    ctx_k = [float(r["avg_top5_context_chars"]) / 1000.0 for r in rows]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.7), dpi=300, gridspec_kw={"width_ratios": [1.45, 1.0]})
+    x = np.arange(len(names))
+    w = 0.26
+
+    ax1.bar(x - w, boundary, w, label="Boundary Integrity (%)", color="#2563eb")
+    ax1.bar(x, exact_r5, w, label="Exact Clause/Point R@5 (%)", color="#0f766e")
+    ax1.bar(x + w, art_r5, w, label="Article-level R@5 (%)", color="#94a3b8")
+    for xi, v in zip(x, exact_r5):
+        ax1.text(xi, v + 1.5, f"{v:.1f}%", ha="center", va="bottom", fontsize=8.5, fontweight="bold", color="#0f766e")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(names, fontsize=9, fontweight="bold")
+    ax1.set_ylabel("Score (%)", fontsize=10, fontweight="bold")
+    ax1.set_title("(a) Structural Integrity & Pinpoint Retrieval (BGE-M3 + Rerank)", fontsize=10.2, fontweight="bold")
+    ax1.set_ylim(0, 115)
+    ax1.grid(axis="y", linestyle="--", alpha=0.35)
+    ax1.spines["top"].set_visible(False)
+    ax1.spines["right"].set_visible(False)
+    ax1.legend(frameon=False, fontsize=8.5, loc="upper left")
+
+    bar_cols = ["#94a3b8", "#64748b", "#dc2626", "#0f766e"]
+    bars = ax2.bar(x, ctx_k, width=0.52, color=bar_cols)
+    for b, v in zip(bars, ctx_k):
+        ax2.text(b.get_x() + b.get_width() / 2, v + 0.25, f"{v:.1f}k", ha="center", va="bottom", fontsize=9, fontweight="bold")
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(names, fontsize=8.5, fontweight="bold")
+    ax2.set_ylabel("Avg Top-5 Context Length (×1,000 chars)", fontsize=9.5, fontweight="bold")
+    ax2.set_title("(b) Top-5 Context Footprint (-45.2% vs Article-only)", fontsize=10.2, fontweight="bold")
+    ax2.set_ylim(0, 12.0)
+    ax2.grid(axis="y", linestyle="--", alpha=0.35)
+    ax2.spines["top"].set_visible(False)
+    ax2.spines["right"].set_visible(False)
+
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "fig4_chunking_comparison.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     plot_main_comparison()
     plot_ablation_impact()
     plot_category_and_role()
-    print(f"[OK] Generated 3 publication-ready 300 DPI figures in {FIG_DIR}")
+    plot_chunking_comparison()
+    print(f"[OK] Generated 4 publication-ready 300 DPI figures in {FIG_DIR}")
