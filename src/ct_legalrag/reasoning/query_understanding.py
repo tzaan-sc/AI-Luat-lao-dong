@@ -37,6 +37,12 @@ CANONICAL_LEGAL_EVENTS: tuple[str, ...] = (
     "probation_contract",
     "wage_and_salary_payment",
     "annual_leave",
+    "labor_discipline_other",
+    "workplace_accident_disease",
+    "labor_dispute_resolution",
+    "administrative_sanctions",
+    "minimum_wage_compliance",
+    "social_insurance_benefits",
 )
 
 DEFAULT_REF_DATE = "2026-12-10"
@@ -223,6 +229,8 @@ def extract_temporal_dates(
             inferred_dates.extend(["2025-09-15", "2026-03-15"])
         if "113/2025" in q_low or "điều 139" in q_low or "con thứ hai" in q_low:
             inferred_dates.extend(["2026-05-15", "2026-08-15"])
+        if "74/2024" in q_low or "293/2025" in q_low or "lương tối thiểu" in q_low:
+            inferred_dates.extend(["2025-10-15", "2026-05-01"])
 
     if is_compare:
         all_dts = sorted({c["date"] for c in candidates} | set(inferred_dates))
@@ -534,6 +542,100 @@ def detect_legal_events(query: str) -> tuple[list[str], list[str]]:
     ):
         scores["annual_leave"] += 5
 
+    # 14. Kỷ luật lao động khác & cấm phạt tiền / cắt lương (Điều 124, 127 BLLĐ)
+    if any(
+        k in q_low
+        for k in (
+            "phạt tiền",
+            "trừ lương",
+            "cắt lương",
+            "khiển trách",
+            "kéo dài thời hạn nâng lương",
+            "cách chức",
+            "điều 124",
+            "điều 127",
+        )
+    ):
+        scores["labor_discipline_other"] += 6
+
+    # 15. Tai nạn lao động, bệnh nghề nghiệp (Luật ATVSLĐ 84/2015/QH13)
+    if (
+        any(k in q_low for k in ("tai nạn lao động", "bệnh nghề nghiệp", "suy giảm khả năng lao động", "84/2015", "an toàn lao động", "vệ sinh lao động"))
+        and "đơn phương chấm dứt" not in q_low
+    ):
+        scores["workplace_accident_disease"] += 6
+
+    # 16. Tranh chấp lao động, hòa giải bắt buộc & thời hiệu khởi kiện (Điều 187–190 BLLĐ)
+    if any(
+        k in q_low
+        for k in (
+            "thời hiệu khởi kiện",
+            "khởi kiện",
+            "hòa giải viên",
+            "hòa giải lao động",
+            "tranh chấp lao động",
+            "hội đồng trọng tài",
+            "điều 187",
+            "điều 188",
+            "điều 189",
+            "điều 190",
+        )
+    ):
+        scores["labor_dispute_resolution"] += 6
+
+    # 17. Xử phạt vi phạm hành chính lĩnh vực lao động, BHXH (Nghị định 12/2022/NĐ-CP)
+    if any(
+        k in q_low
+        for k in (
+            "xử phạt vi phạm hành chính",
+            "xử phạt hành chính",
+            "bị phạt bao nhiêu",
+            "mức phạt",
+            "12/2022",
+            "thanh tra lao động xử phạt",
+        )
+    ):
+        scores["administrative_sanctions"] += 6
+
+    # 18. Mức lương tối thiểu vùng (NĐ 74/2024 vs NĐ 293/2025 từ 01/01/2026)
+    if any(
+        k in q_low
+        for k in (
+            "lương tối thiểu vùng",
+            "lương tối thiểu tháng",
+            "lương tối thiểu giờ",
+            "mức lương tối thiểu",
+            "74/2024",
+            "293/2025",
+            "vùng i",
+            "vùng ii",
+            "vùng iii",
+            "vùng iv",
+        )
+    ):
+        scores["minimum_wage_compliance"] += 6
+
+    # 19. Bảo hiểm xã hội bắt buộc, chậm/trốn đóng, lương hưu 15 năm & BHXH 1 lần (Luật BHXH 41/2024)
+    if any(
+        k in q_low
+        for k in (
+            "bhxh một lần",
+            "bhxh 1 lần",
+            "bảo hiểm xã hội một lần",
+            "trốn đóng bhxh",
+            "chậm đóng bhxh",
+            "trốn đóng bảo hiểm",
+            "chậm đóng bảo hiểm",
+            "41/2024",
+            "luật bảo hiểm xã hội 2024",
+            "158/2025",
+            "chế độ ốm đau",
+            "15 năm đóng bảo hiểm",
+            "hưởng lương hưu",
+        )
+    ) and "trợ cấp thất nghiệp" not in q_low and "bhtn" not in q_low:
+        scores["social_insurance_benefits"] += 6
+
     # Các chủ đề sửa đổi 2026 đặc thù (BLLĐ hợp nhất 18/VBHN-VPQH)
     if any(k in q_low for k in ("thai sản", "sinh con", "con thứ hai", "sinh đôi", "điều 139", "113/2025", "mang thai", "nuôi con dưới 12 tháng")):
         special_topics.append("maternity_art139")
@@ -602,7 +704,7 @@ Từ câu hỏi của người dùng, hãy tinh chỉnh và trả về DUY NHẤ
   * "FACTUAL_LOOKUP": câu hỏi tra cứu chung (mức trợ cấp bao nhiêu, trường hợp nào, thủ tục gì, nghĩa vụ nào, thời điểm hiệu lực).
   * "TEMPORAL_COMPARISON": câu hỏi so sánh quy định giữa 2 mốc thời gian hoặc 2 phiên bản luật cũ và mới.
 - "legal_events": mảng 0-2 mã sự kiện hợp lệ trong danh sách:
-  ["employer_unilateral_termination", "employee_unilateral_termination", "disciplinary_dismissal", "restructuring_termination", "illegal_termination_consequences", "severance_allowance", "job_loss_allowance", "unemployment_benefit", "electronic_contract_termination", "overtime_work", "probation_contract", "wage_and_salary_payment", "annual_leave"]
+  ["employer_unilateral_termination", "employee_unilateral_termination", "disciplinary_dismissal", "restructuring_termination", "illegal_termination_consequences", "severance_allowance", "job_loss_allowance", "unemployment_benefit", "electronic_contract_termination", "overtime_work", "probation_contract", "wage_and_salary_payment", "annual_leave", "labor_discipline_other", "workplace_accident_disease", "labor_dispute_resolution", "administrative_sanctions", "minimum_wage_compliance", "social_insurance_benefits"]
 - "event_date": ngày xảy ra sự việc định dạng "YYYY-MM-DD" (chú ý: nếu câu nói "Ngày 28/06/2026 (trước mốc 01/07/2026)" thì event_date là "2026-06-28", KHÔNG lấy mốc tham chiếu!).
 - "comparison_date": "YYYY-MM-DD" nếu là câu hỏi so sánh 2 mốc thời gian, ngược lại null.
 - "extracted_facts": mảng các dữ kiện thực tế người dùng đã nêu trong câu hỏi (ngắn gọn, tối đa 8 mục).

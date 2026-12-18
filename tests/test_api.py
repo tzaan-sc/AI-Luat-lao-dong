@@ -13,8 +13,8 @@ def test_api_health_and_metadata() -> None:
     resp = client.get("/api/v1/health")
     assert resp.status_code == 200
     data = resp.json()
-    assert data["corpus_units"] == 3976
-    assert data["ontology_events"] >= 13
+    assert data["corpus_units"] >= 7000
+    assert data["ontology_events"] >= 19
     assert data["services"]["bm25"]["status"] == "ok"
 
 
@@ -246,3 +246,56 @@ def test_llm_client_auto_fallback_on_429(monkeypatch) -> None:
     assert called == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
     assert out["model_used"] == "gemini-3.1-flash-lite"
     assert out["parsed"]["preliminary_verdict"] == "LEGAL"
+
+
+def test_phase7_corpus_v2_minimum_wage_sanctions_and_dispute_resolution() -> None:
+    """Kiểm chứng Corpus v2 (P7.3–P7.4): so sánh lương tối thiểu 2025 vs 2026, xử phạt VPHC NĐ 12/2022 & thời hiệu khởi kiện."""
+    # 1. So sánh lương tối thiểu vùng 2025 (NĐ 74/2024) vs 2026 (NĐ 293/2025)
+    r_mw = client.post(
+        "/api/v1/query",
+        json={
+            "query": "So sánh mức lương tối thiểu vùng giữa năm 2025 (Nghị định 74/2024/NĐ-CP) và năm 2026 (Nghị định 293/2025/NĐ-CP)?",
+            "use_llm": False,
+        },
+    )
+    assert r_mw.status_code == 200
+    d_mw = r_mw.json()
+    assert "minimum_wage_compliance" in d_mw["legal_events"]
+    assert d_mw["comparison_date"] is not None
+    mw_docs = {c["doc_code"] for c in d_mw["citations"]}
+    assert "293-2025-ND-CP" in mw_docs
+
+    # 2. Cấm phạt tiền / trừ lương thay kỷ luật (Điều 127 BLLĐ) + Xử phạt hành chính (NĐ 12/2022)
+    r_pen = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Công ty phạt tiền, trừ lương nhân viên đi làm muộn và bị thanh tra xử phạt vi phạm hành chính bao nhiêu theo Nghị định 12/2022?",
+            "event_date": "2026-05-10",
+            "use_llm": False,
+        },
+    )
+    assert r_pen.status_code == 200
+    d_pen = r_pen.json()
+    assert "labor_discipline_other" in d_pen["legal_events"] or "administrative_sanctions" in d_pen["legal_events"]
+    pen_uids = [c["unit_id"] for c in d_pen["citations"]]
+    assert any("12-2022-ND-CP" in u or "Art127" in u for u in pen_uids)
+
+    # 3. Thời hiệu khởi kiện & hòa giải tranh chấp lao động (Điều 188, 190 BLLĐ)
+    r_disp = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Thời hiệu yêu cầu hòa giải viên lao động và thời hiệu khởi kiện tại Tòa án khi bị sa thải trái pháp luật là bao lâu?",
+            "event_date": "2026-05-10",
+            "use_llm": False,
+        },
+    )
+    assert r_disp.status_code == 200
+    d_disp = r_disp.json()
+    assert "labor_dispute_resolution" in d_disp["legal_events"]
+    disp_uids = [c["unit_id"] for c in d_disp["citations"]]
+    assert any("Art190" in u or "Art188" in u for u in disp_uids)
+
+    # 4. Kho văn bản liệt kê đủ 13+ văn bản (gồm Luật BHXH 2024, NĐ 293/2025, NĐ 12/2022, Luật ATVSLĐ, Luật Công đoàn 2024)
+    docs = client.get("/api/v1/documents").json()
+    doc_codes = {d["doc_code"] for d in docs}
+    assert {"41-2024-QH15", "12-2022-ND-CP", "74-2024-ND-CP", "293-2025-ND-CP", "84-2015-QH13", "50-2024-QH15", "158-2025-ND-CP"} <= doc_codes

@@ -120,6 +120,13 @@ DOC_SHORT_NAMES: dict[str, str] = {
     "38-2013-QH13": "Luật Việc làm 2013",
     "337-2025-ND-CP": "Nghị định 337/2025/NĐ-CP",
     "10-2012-QH13": "Bộ luật Lao động 2012",
+    "41-2024-QH15": "Luật Bảo hiểm xã hội 2024",
+    "12-2022-ND-CP": "Nghị định 12/2022/NĐ-CP (Xử phạt VPHC)",
+    "74-2024-ND-CP": "Nghị định 74/2024/NĐ-CP (Lương tối thiểu 2024)",
+    "293-2025-ND-CP": "Nghị định 293/2025/NĐ-CP (Lương tối thiểu 2026)",
+    "84-2015-QH13": "Luật An toàn, vệ sinh lao động 2015",
+    "50-2024-QH15": "Luật Công đoàn 2024",
+    "158-2025-ND-CP": "Nghị định 158/2025/NĐ-CP (Hướng dẫn BHXH)",
 }
 
 
