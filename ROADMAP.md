@@ -403,10 +403,10 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
 - [x] **P7.4 — Mở rộng Ontology tranh chấp phổ biến:** Nâng lên **19 sự kiện / 41 điều kiện / 16 ngoại lệ** (bổ sung `labor_discipline_other`, `workplace_accident_disease`, `labor_dispute_resolution`, `administrative_sanctions`, `minimum_wage_compliance`, `social_insurance_benefits`), nối `QueryUnderstanding` và nạp Neo4j (`7.292` nút / `9.308` cạnh, `0` cạnh mồ côi).
 
 ### PHASE 8: Nâng tầm Trí tuệ Truy xuất & Suy luận Pháp lý (1–2 tuần — Ưu tiên P0–P1)
-- [ ] **P8.1 — Bật Semantic Vector Search trên Web local:** Tích hợp `gemini-embedding-001` hoặc Qdrant vào `LegalRAGService` để chạy đầy đủ Dense + BM25 + Temporal + Graph cho các câu hỏi đời thường.
-- [ ] **P8.2 — Contextual Query Rewriting đa lượt:** Viết lại truy vấn theo ngữ cảnh hội thoại thay cho nối chuỗi thô ở `_compose_effective_query()`.
-- [ ] **P8.3 — Bộ Công cụ Tính toán Pháp lý Tất định (`LegalCalculatorTool`):** Tính chính xác 100% trần giờ làm thêm, lương làm thêm Điều 98, hạn báo trước theo ngày làm việc, trợ cấp thôi việc/mất việc làm và trần BHTN.
-- [ ] **P8.4 — Chế độ Suy luận Nhanh vs Chuyên sâu & Dynamic Decomposition:** Cho chọn `gemini-3.5-flash-lite` (nhanh) vs `gemini-3.8-flash` (chuyên sâu) và phân rã điều kiện động cho câu hỏi ngoài Ontology.
+- [x] **P8.1 — Bật Semantic Vector Search trên Web local:** Đã dựng chỉ mục `gemini-embedding-2` (`876` Điều hiện hành 2013–2026 × `768-dim` → `data/processed/gemini_articles_v2.npz`) và hợp nhất RRF với BM25 + Temporal Filter + Legal Graph trong `CTTemporalGraphRetriever` (`src/ct_legalrag/retrieval/semantic_v2.py`, `scripts/build_semantic_index_v2.py`).
+- [x] **P8.2 — Contextual Query Rewriting đa lượt:** Đã tạo `src/ct_legalrag/reasoning/query_rewriter.py` viết lại truy vấn độc lập có ngữ cảnh hội thoại (có fallback tất định an toàn và không gộp khi đổi chủ đề mới).
+- [x] **P8.3 — Bộ Công cụ Tính toán Pháp lý Tất định (`LegalCalculatorTool`):** Đã hoàn thiện `src/ct_legalrag/tools/calculator.py` + `tests/test_calculator.py` (`15/15` test biên pass) tự tính trần làm thêm giờ, lương làm thêm Điều 98, hạn báo trước ngày làm việc, trợ cấp thôi việc/mất việc làm NĐ 145 Điều 8, trần BHTN & so sánh lương tối thiểu 2025 vs 2026; hiển thị thẻ tính toán kiểm chứng trên UI.
+- [x] **P8.4 — Chế độ Suy luận Nhanh vs Chuyên sâu & Dynamic Decomposition:** Đã bổ sung nút chọn `Tiêu chuẩn` (`gemini-3.5-flash-lite`) vs `Chuyên sâu` (`gemini-3.8-flash` / `gemini-4-hydrogen`) trên Composer UI, bật Dynamic On-the-Fly Decomposition (`Rule #8`) cho câu hỏi ngoài Ontology và vượt qua trọn bộ **`60/60` pytest** + **Frontend production build (`0` lỗi)**.
 
 ### PHASE 9: Nâng cấp Nền tảng Web thành Sản phẩm LegalTech Thực thụ (2 tuần — Ưu tiên P1)
 - [ ] **P9.1 — Tải lên & Rà soát Hợp đồng / Quyết định (PDF, DOCX):** Đọc hợp đồng lao động / quyết định sa thải và chỉ ra điều khoản rủi ro trái BLLĐ 2019–2026.

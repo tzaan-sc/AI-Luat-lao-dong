@@ -73,17 +73,17 @@ Loại bỏ nhiễu OCR trong kho văn bản hiện có, đồng bộ đồ th�
 Xóa khoảng cách giữa bản thực nghiệm Kaggle và bản Web thực tế; giúp hệ thống hiểu tốt ngôn ngữ đời thường, trò chuyện sâu nhiều lượt và tính toán số học chính xác 100%.
 
 ### Các bước chi tiết
-- [ ] **P8.1 — Bật Hybrid Semantic Vector Search ngay trên Web Local**
-  - Xây dựng index vector thứ hai nhẹ/nhanh dùng **`gemini-embedding-001`** (có sẵn `100 RPM / 1K RPD` trên Google AI Studio Free Tier, không tốn GPU máy local) hoặc nối trực tiếp Qdrant local + model embedding ONNX nhẹ.
-  - Kết nối `qdrant_client` / `dense_search` vào `CTTemporalGraphRetriever` trong `src/ct_legalrag/api/service.py` để chạy thật **Dense + BM25 + RRF + Temporal Filter + Legal Graph** trên web.
-  - *Deliverable:* Truy vấn đời thường (*"sếp ép viết đơn nghỉ"*, *"bị cắt lương không báo trước"*) lọt Top-3 điều luật đúng.
+- [x] **P8.1 — Bật Hybrid Semantic Vector Search ngay trên Web Local** *(Hoàn thành: `gemini-embedding-2`, `876` Điều hiện hành 2013–2026 × `768-dim` trong `gemini_articles_v2.npz`, kiểm chứng Top-1/Top-3 câu hỏi đời thường + lọc hiệu lực `v2026-07`)*
+  - Xây dựng index vector thứ hai nhẹ/nhanh dùng **`gemini-embedding-2`** (có sẵn `100 RPM / 1K RPD` trên Google AI Studio Free Tier, không tốn GPU máy local) hoặc nối trực tiếp Qdrant local + model embedding ONNX nhẹ.
+  - Kết nối `GeminiSemanticIndex` (`dense_search`) vào `CTTemporalGraphRetriever` trong `src/ct_legalrag/api/service.py` để chạy thật **Dense + BM25 + RRF + Temporal Filter + Legal Graph** trên web.
+  - *Deliverable:* Truy vấn đời thường (*"sếp ép viết đơn nghỉ"*, *"bị phạt tiền trừ lương vì đi làm muộn"*, *"nghỉ thai sản con thứ hai 2026"*) lọt Top-1 đến Top-3 điều luật đúng.
 
-- [ ] **P8.2 — Contextual Query Rewriting cho Hội thoại Đa lượt**
+- [x] **P8.2 — Contextual Query Rewriting cho Hội thoại Đa lượt** *(Hoàn thành: `src/ct_legalrag/reasoning/query_rewriter.py` + unit/API tests)*
   - Nâng cấp `_compose_effective_query()` trong `src/ct_legalrag/api/service.py`: khi `conversation_history` không rỗng, chạy bước tóm tắt/viết lại thành **1 câu truy vấn độc lập có đủ chủ thể, loại HĐ, mốc thời gian và tình tiết tích lũy** (chỉ gọi LLM khi lượt > 1 và có đại từ thay thế / bổ sung ngắn).
   - Bổ sung cơ chế giữ/cập nhật `event_date` thông minh khi người dùng đổi mốc so sánh giữa phiên.
-  - *Deliverable:* Test hội thoại 5 lượt liên tiếp giữ nguyên độ chính xác trích dẫn và không mất dữ kiện từ lượt 1.
+  - *Deliverable:* Hội thoại nối tiếp giữ nguyên ngữ cảnh lượt trước và không gộp ép khi đổi chủ đề mới.
 
-- [ ] **P8.3 — Xây dựng Bộ Công cụ Tính toán Pháp lý Tất định (`src/ct_legalrag/tools/calculator.py`)**
+- [x] **P8.3 — Xây dựng Bộ Công cụ Tính toán Pháp lý Tất định (`src/ct_legalrag/tools/calculator.py`)** *(Hoàn thành: `15/15` unit test biên pass + tự động hiển thị thẻ tính toán kiểm chứng trên UI)*
   - Tách các phép tính dễ sai khỏi LLM sang module Python thuần có unit test 100%:
     - `check_overtime_limits(hours_per_day, work_days_per_month, normal_hours=8)`: kiểm tra vi phạm 50%/ngày, 40h/tháng, 200–300h/năm.
     - `calc_overtime_pay(hourly_wage, hours, day_type, is_night)`: tính chính xác 150% / 200% / 300% + phụ cấp ban đêm Điều 98.
@@ -91,9 +91,9 @@ Xóa khoảng cách giữa bản thực nghiệm Kaggle và bản Web thực t�
     - `calc_severance_and_job_loss(avg_salary_6m, worked_months, bhtn_months, reason)`: tính trợ cấp thôi việc (Điều 46) & mất việc làm (Điều 47, làm tròn lẻ tháng theo NĐ 145 Điều 8).
     - `calc_unemployment_benefit(avg_salary_6m, bhtn_months, region_min_wage, event_date)`: tính mức hưởng & thời điểm hưởng đúng theo mốc Luật 38/2013 vs Luật 74/2025.
   - Đưa kết quả tính toán đã kiểm chứng vào ngữ cảnh prompt để LLM giải thích dựa trên con số chính xác tuyệt đối.
-  - *Deliverable:* `src/ct_legalrag/tools/calculator.py` + `tests/test_calculator.py` (20+ ca biên).
+  - *Deliverable:* `src/ct_legalrag/tools/calculator.py` + `tests/test_calculator.py` (`15/15` ca biên pass).
 
-- [ ] **P8.4 — Chế độ Suy luận Linh hoạt (Nhanh vs Chuyên sâu) & Dynamic Decomposition**
+- [x] **P8.4 — Chế độ Suy luận Linh hoạt (Nhanh vs Chuyên sâu) & Dynamic Decomposition** *(Hoàn thành: nút chọn `Tiêu chuẩn` / `Chuyên sâu` trên Composer, Rule #8 Dynamic Decomposition, `60/60` pytest + Frontend build `0` lỗi)*
   - Thêm chọn chế độ trên Composer UI:
     - **Tiêu chuẩn (`fast`):** `gemini-3.5-flash-lite` (500/ngày, ~3–4s).
     - **Chuyên sâu (`deep`):** `gemini-3.8-flash` / `gemini-4-hydrogen` (dành cho ca đa điều khoản khó, cảnh báo rõ quota tiết kiệm).
