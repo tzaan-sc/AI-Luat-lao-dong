@@ -1,34 +1,34 @@
 # Báo cáo Làm sạch Lỗi OCR — Phase 7 (`P7.1`)
 
 - **Phạm vi xử lý:** `145-2020-ND-CP` và `337-2025-ND-CP` (5 văn bản HTML/DOCX còn lại giữ nguyên 100%).
-- **Số đơn vị được làm sạch:** `843` đơn vị (`145-2020-ND-CP`: 659, `337-2025-ND-CP`: 184).
-- **Tổng số lượt sửa lỗi dấu / ký tự rác OCR:** `3,669` lượt.
+- **Số đơn vị được làm sạch:** `2265` đơn vị (`145-2020-ND-CP`: 661, `337-2025-ND-CP`: 184, `12-2022-ND-CP`: 881, `74-2024-ND-CP`: 15, `293-2025-ND-CP`: 19, `84-2015-QH13`: 236, `158-2025-ND-CP`: 269).
+- **Tổng số lượt sửa lỗi dấu / ký tự rác OCR:** `8,757` lượt.
 - **Kiểm định bảo toàn `unit_id`:** `100%` khớp nguyên vẹn (`3,976` đơn vị; 0 đơn vị thiếu ở `dev.jsonl`, `test.jsonl`, `legal_ontology_seed.yaml`).
 
 ## Top 20 mẫu lỗi OCR đã sửa
 
 | Biểu thức lỗi OCR | Số lượt sửa |
 |---|---:|
-| `\bhợp đông\b` | 474 |
-| `\btô chức\b` | 237 |
-| `\bđôi với\b` | 226 |
+| `\bhợp đông\b` | 999 |
+| `\bđôi với\b` | 654 |
+| `\bbảo hiêm\b` | 634 |
+| `\btô chức\b` | 537 |
+| `\bđiêu (?=\d\|này\|kiện\|khoản\|chỉnh\|tra\|dưỡng)` | 500 |
+| `\bđên (?=ngày\|mức\|hết\|khi\|nay\|thời điểm\|\d)` | 296 |
+| `[ˆ„†©¡»«›`]+` | 284 |
+| `\bgiây phép\b` | 215 |
+| `\bhăng tháng\b` | 196 |
+| `\bchê độ\b` | 195 |
 | `\bnên tảng\b` | 157 |
-| `[ˆ„†©¡»«›`]+` | 145 |
-| `\bgiây phép\b` | 144 |
+| `\bthâm quyên\b` | 149 |
+| `\bđiêm (?=[a-zđ]\b)` | 136 |
 | `\bthơi giờ\b` | 132 |
-| `\bđiêu (?=\d\|này\|kiện\|khoản\|chỉnh\|tra\|dưỡng)` | 107 |
-| `\bđôi thoại\b` | 100 |
-| `\bhội đông\b` | 78 |
-| `\bquy chê\b` | 54 |
-| `\bthâm quyên\b` | 52 |
-| `\bgiao kêt\b` | 52 |
-| `\bnghỉ hăng\b` | 52 |
-| `\bchê độ\b` | 49 |
-| `\bbảo hiêm\b` | 48 |
-| `\bmột sô\b` | 47 |
-| `\bhô sơ\b` | 45 |
-| `\bkê từ\b` | 43 |
-| `\btập thê\b` | 42 |
+| `\bmột sô\b` | 131 |
+| `\bhô sơ\b` | 116 |
+| `\by tê\b` | 111 |
+| `\bgiải quyêt\b` | 108 |
+| `\bđôi thoại\b` | 104 |
+| `\bbồ sung\b` | 97 |
 
 ## Đối chiếu Trước / Sau trên các điều khoản trọng tâm
 
