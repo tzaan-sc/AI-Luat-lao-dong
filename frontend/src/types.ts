@@ -58,6 +58,7 @@ export interface QueryResponse {
   mode: 'live_llm' | 'offline_verified_demo'
   model_used?: string | null
   semantic_search_used?: boolean
+  pii_masked_count?: number
   actor_role: string
   question_intent: string
   legal_events: string[]
@@ -148,13 +149,55 @@ export interface BenchmarkResultsResponse {
   chunking_table: Record<string, string>[]
 }
 
+export interface DocumentRiskItem {
+  finding_id: string
+  severity: 'HIGH' | 'MEDIUM' | 'LOW'
+  title: string
+  excerpt: string
+  explanation: string
+  legal_basis: string
+  citation_unit_id: string
+  recommendation: string
+}
+
+export interface DocumentAnalyzeResponse {
+  filename: string
+  file_type: string
+  char_count: number
+  sections: number
+  doc_kind: string
+  event_date: string
+  mode: 'live_llm' | 'offline_verified_demo'
+  model_used?: string | null
+  pii_masked_count: number
+  overall_risk: 'HIGH' | 'MEDIUM' | 'LOW'
+  extracted_fields: Record<string, string>
+  findings: DocumentRiskItem[]
+  citations: CitationDetail[]
+  summary_vi: string
+  detailed_review: string
+  latency_sec: number
+}
+
+export interface StreamStageEvent {
+  step: number
+  code: string
+  label: string
+  event_date?: string
+  passages_count?: number
+  pii_masked_count?: number
+  calc_count?: number
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   timestamp: string
   response?: QueryResponse
+  documentAudit?: DocumentAnalyzeResponse
   feedback?: 'up' | 'down'
+  feedbackReason?: string
   editedAt?: string
 }
 

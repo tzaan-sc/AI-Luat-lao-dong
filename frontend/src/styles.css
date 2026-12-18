@@ -1658,6 +1658,118 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* ==================== PHASE 9: DOCUMENT AUDIT, PII SHIELD, FEEDBACK & PRINT ==================== */
+.pii-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.pii-toggle-btn, .attach-doc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.streaming-preview {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  opacity: 0.94;
+}
+.audit-fields-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.audit-field-chip {
+  font-size: 0.78rem;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+}
+.audit-field-chip strong { color: var(--ink); }
+.audit-findings-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.audit-finding {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+}
+.audit-finding.sev-HIGH { border-left-color: var(--err); }
+.audit-finding-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 0.85rem;
+}
+.sev-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+.sev-pill.sev-HIGH { background: var(--err-bg); color: var(--err); }
+.sev-pill.sev-MEDIUM { background: var(--warn-bg); color: var(--warn); }
+.sev-pill.sev-LOW { background: var(--ok-bg); color: var(--ok); }
+.audit-excerpt {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--ink-muted);
+  margin-bottom: 5px;
+}
+.audit-explain, .audit-rec {
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  line-height: 1.48;
+  margin-bottom: 6px;
+}
+.feedback-reason-bar {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+.feedback-reason-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@media print {
+  .sidebar, .composer-wrap, .chat-header-right, .msg-actions, .next-suggestions, .inspector, .toast-pill {
+    display: none !important;
+  }
+  .platform-root, .platform-main, .chat-column, .chat-scroll-wrap {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1240px) {
   .assistant-workspace.with-inspector {

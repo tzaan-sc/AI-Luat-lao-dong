@@ -13,7 +13,9 @@ import {
   MicIcon,
   PanelLeftIcon,
   PanelRightIcon,
+  PaperclipIcon,
   PlusIcon,
+  PrinterIcon,
   RefreshIcon,
   ScaleIcon,
   SendUpIcon,
@@ -44,8 +46,16 @@ import {
   formatDateVi,
   formatShortUnit,
   formatTimeVi,
+  printConsultationMemo,
   renderRichLegalText,
 } from './utils'
+
+const FEEDBACK_REASONS = [
+  'Sai điều luật / phiên bản',
+  'Thiếu ngoại lệ bảo vệ',
+  'Lập luận chưa sát tình huống',
+  'Tính toán chưa chính xác',
+]
 
 const STORAGE_KEY = 'laodongai_sessions_v1'
 const THEME_KEY = 'laodongai_theme_v1'
@@ -194,14 +204,22 @@ export function App() {
   const speechRef = useRef<SpeechRecognitionLike | null>(null)
   const speechSupported = typeof window !== 'undefined' && getSpeechCtor() !== null
 
-  // Tùy chọn chuyên gia & chế độ suy luận (Tiêu chuẩn vs Chuyên sâu)
+  // Tùy chọn chuyên gia, chế độ suy luận (Tiêu chuẩn vs Chuyên sâu) & PII Shield (P9.4)
   const [compareNaive, setCompareNaive] = useState(false)
   const [useLlm, setUseLlm] = useState(true)
   const [reasoningMode, setReasoningMode] = useState<'fast' | 'deep'>('fast')
+  const [maskPii, setMaskPii] = useState(false)
+
+  // Trạng thái Streaming SSE thật (P9.2) & Tải tệp rà soát hợp đồng (P9.1) & Góp ý chi tiết (P9.3)
+  const [streamStageLabel, setStreamStageLabel] = useState<string>('')
+  const [streamingText, setStreamingText] = useState<string>('')
+  const [feedbackOpenMsgId, setFeedbackOpenMsgId] = useState<string | null>(null)
+  const [uploadingDoc, setUploadingDoc] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
@@ -232,11 +250,39 @@ export function App() {
     }
   }, [sessions])
 
-  // Tải trạng thái hệ thống & kết quả kiểm định
+  // Tải trạng thái hệ thống, kết quả kiểm định & hợp nhất phiên từ SQLite server (P9.3)
   useEffect(() => {
     api.health().then(setHealth).catch(() => setHealth(null))
     api.benchmarkResults().then(setBench).catch(() => {})
+    api
+      .listSessions()
+      .then((remote) => {
+        if (!remote || remote.length === 0) return
+        setSessions((prev) => {
+          const map = new Map<string, ConsultationSession>()
+          for (const s of prev) map.set(s.id, s)
+          for (const rs of remote) {
+            const existing = map.get(rs.id)
+            if (!existing || new Date(rs.updatedAt).getTime() > new Date(existing.updatedAt).getTime()) {
+              map.set(rs.id, rs)
+            }
+          }
+          return Array.from(map.values()).sort(
+            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+          )
+        })
+      })
+      .catch(() => {})
   }, [])
+
+  // Tự động đồng bộ phiên đang hoạt động (có tin nhắn) về SQLite backend (P9.3)
+  useEffect(() => {
+    if (!activeSession || activeSession.messages.length === 0) return
+    const timer = window.setTimeout(() => {
+      api.saveSession(activeSession).catch(() => {})
+    }, 650)
+    return () => window.clearTimeout(timer)
+  }, [activeSession])
 
   // Đồng bộ hồ sơ thẩm định khi chuyển phiên
   useEffect(() => {
@@ -260,21 +306,18 @@ export function App() {
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }, [draft])
 
-  // Animation bước suy luận khi đang xử lý
+  // Bộ đếm thời gian xử lý thực khi đang streaming SSE
   useEffect(() => {
     if (!sending) {
       setThinkingStep(0)
       setElapsedSec(0)
+      setStreamStageLabel('')
+      setStreamingText('')
       return
     }
     const start = Date.now()
     const timer = window.setInterval(() => {
-      const sec = (Date.now() - start) / 1000
-      setElapsedSec(sec)
-      if (sec < 0.6) setThinkingStep(0)
-      else if (sec < 1.5) setThinkingStep(1)
-      else if (sec < 2.6) setThinkingStep(2)
-      else setThinkingStep(3)
+      setElapsedSec((Date.now() - start) / 1000)
     }, 120)
     return () => window.clearInterval(timer)
   }, [sending])
@@ -339,6 +382,7 @@ export function App() {
       }
       return next
     })
+    api.deleteSession(id).catch(() => {})
     notify('Đã xóa phiên tư vấn')
   }
 
@@ -418,7 +462,11 @@ export function App() {
     }))
 
     try {
-      const resp = await api.query(
+      setThinkingStep(0)
+      setStreamStageLabel(THINKING_STEPS[0])
+      setStreamingText('')
+
+      const resp = await api.queryStream(
         {
           query: text,
           actor_role: roleToUse,
@@ -427,6 +475,16 @@ export function App() {
           compare_naive: compareNaive,
           use_llm: useLlm,
           reasoning_mode: reasoningMode,
+          mask_pii: maskPii,
+        },
+        {
+          onStage: (st) => {
+            setThinkingStep(Math.max(0, Math.min(3, (st.step || 1) - 1)))
+            if (st.label) setStreamStageLabel(st.label)
+          },
+          onToken: (chunk) => {
+            setStreamingText((prev) => prev + chunk)
+          },
         },
         controller.signal,
       )
@@ -496,14 +554,92 @@ export function App() {
     await executeQuery(userMsg.content, priorMessages)
   }
 
-  function handleFeedback(msgId: string, val: 'up' | 'down') {
+  function handleFeedback(msg: ChatMessage, idx: number, val: 'up' | 'down', reason?: string) {
+    const prevUser =
+      idx > 0 && activeSession.messages[idx - 1]?.role === 'user'
+        ? activeSession.messages[idx - 1].content
+        : msg.response?.query || msg.documentAudit?.filename || 'Phiên tư vấn'
+
     updateActiveSession((s) => ({
       ...s,
       messages: s.messages.map((m) =>
-        m.id === msgId ? { ...m, feedback: m.feedback === val ? undefined : val } : m,
+        m.id === msg.id ? { ...m, feedback: val, feedbackReason: reason } : m,
       ),
     }))
-    notify(val === 'up' ? 'Cảm ơn đánh giá hữu ích của bạn' : 'Đã ghi nhận góp ý để cải thiện độ chính xác')
+
+    if (val === 'down' && !reason) {
+      setFeedbackOpenMsgId((cur) => (cur === msg.id ? null : msg.id))
+      return
+    }
+    setFeedbackOpenMsgId(null)
+
+    api
+      .submitFeedback({
+        session_id: activeSession.id,
+        message_id: msg.id,
+        query_text: prevUser,
+        verdict: msg.response?.predicted_verdict || msg.documentAudit?.overall_risk,
+        rating: val,
+        reason,
+      })
+      .catch(() => {})
+
+    notify(
+      val === 'up'
+        ? 'Cảm ơn đánh giá hữu ích (đã lưu vào hệ thống)'
+        : `Đã lưu góp ý "${reason || 'Cần cải thiện'}" để nâng cấp độ chính xác`,
+    )
+  }
+
+  async function handleDocumentUpload(file: File) {
+    if (sending || uploadingDoc) return
+    const targetSessionId = activeSession.id
+    const baseMessages = activeSession.messages
+    const dateToUse = activeSession.eventDate || '2026-05-10'
+    const userMsg: ChatMessage = {
+      id: `msg_${Date.now()}_doc_u`,
+      role: 'user',
+      content: `📎 Đính kèm tài liệu rà soát rủi ro pháp lý: **${file.name}** (${(file.size / 1024).toFixed(1)} KB, mốc đối chiếu ${formatDateVi(dateToUse)})`,
+      timestamp: new Date().toISOString(),
+    }
+
+    setError(null)
+    setUploadingDoc(true)
+    setSending(true)
+    setStreamStageLabel(`Đang đọc & rà soát điều khoản rủi ro trong ${file.name}...`)
+    updateSessionById(targetSessionId, (s) => ({
+      ...s,
+      title: baseMessages.length === 0 ? `Rà soát: ${file.name.slice(0, 40)}` : s.title,
+      updatedAt: new Date().toISOString(),
+      messages: [...baseMessages, userMsg],
+    }))
+
+    try {
+      const audit = await api.analyzeDocument(file, {
+        eventDate: dateToUse,
+        maskPii: true,
+        useLlm,
+      })
+      const botMsg: ChatMessage = {
+        id: `msg_${Date.now()}_doc_a`,
+        role: 'assistant',
+        content: audit.detailed_review,
+        timestamp: new Date().toISOString(),
+        documentAudit: audit,
+      }
+      updateSessionById(targetSessionId, (s) => ({
+        ...s,
+        updatedAt: new Date().toISOString(),
+        messages: [...baseMessages, userMsg, botMsg],
+      }))
+      notify(`Đã hoàn tất rà soát ${audit.filename} (${audit.findings.length} lưu ý rủi ro)`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể phân tích tệp tài liệu tải lên.')
+    } finally {
+      setUploadingDoc(false)
+      setSending(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
   }
 
   function toggleVoiceInput() {
@@ -860,6 +996,27 @@ export function App() {
                                     <span className="latency-chip">
                                       {msg.response.latency_sec.toFixed(1)}s • Mốc {formatDateVi(msg.response.event_date)}
                                     </span>
+                                    {msg.response.pii_masked_count ? (
+                                      <span
+                                        className="pii-badge"
+                                        title="Thông tin cá nhân nhạy cảm đã được ẩn danh cục bộ trước khi gửi lên Cloud LLM"
+                                      >
+                                        <ShieldCheckIcon size={11} /> Ẩn danh {msg.response.pii_masked_count} PII
+                                      </span>
+                                    ) : null}
+                                  </>
+                                )}
+                                {msg.documentAudit && (
+                                  <>
+                                    <span className="mode-chip mode-live">Rà soát Tài liệu</span>
+                                    <span className="latency-chip">
+                                      {msg.documentAudit.latency_sec.toFixed(1)}s • {msg.documentAudit.file_type.toUpperCase()}
+                                    </span>
+                                    {msg.documentAudit.pii_masked_count > 0 && (
+                                      <span className="pii-badge">
+                                        <ShieldCheckIcon size={11} /> Ẩn danh {msg.documentAudit.pii_masked_count} PII
+                                      </span>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -886,7 +1043,70 @@ export function App() {
                                   </div>
                                 )}
 
+                                {msg.documentAudit && (
+                                  <>
+                                    <div
+                                      className={`verdict-strip verdict-${
+                                        msg.documentAudit.overall_risk === 'HIGH'
+                                          ? 'ILLEGAL'
+                                          : msg.documentAudit.overall_risk === 'MEDIUM'
+                                            ? 'CONDITIONAL_NEED_INFO'
+                                            : 'LEGAL'
+                                      }`}
+                                    >
+                                      <span className="verdict-dot" />
+                                      <span className="verdict-text">
+                                        {msg.documentAudit.doc_kind.toUpperCase()} —{' '}
+                                        {msg.documentAudit.overall_risk === 'HIGH'
+                                          ? 'PHÁT HIỆN RỦI RO PHÁP LÝ CAO'
+                                          : msg.documentAudit.overall_risk === 'MEDIUM'
+                                            ? 'CÓ ĐIỀU KHOẢN CẦN LƯU Ý'
+                                            : 'CHƯA PHÁT HIỆN ĐIỀU KHOẢN CẤM HIỂN NHIÊN'}
+                                      </span>
+                                    </div>
+                                    {Object.keys(msg.documentAudit.extracted_fields).length > 0 && (
+                                      <div className="audit-fields-grid">
+                                        {Object.entries(msg.documentAudit.extracted_fields).map(([k, v]) => (
+                                          <div key={k} className="audit-field-chip">
+                                            <span>{k}:</span> <strong>{v}</strong>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+
                                 <div className="assistant-prose">{renderRichLegalText(msg.content)}</div>
+
+                                {msg.documentAudit && msg.documentAudit.findings.length > 0 && (
+                                  <div className="audit-findings-box">
+                                    <div className="calc-box-title">
+                                      <ShieldCheckIcon size={13} /> Chi tiết {msg.documentAudit.findings.length} điều khoản rủi ro cần chỉnh sửa
+                                    </div>
+                                    {msg.documentAudit.findings.map((f) => (
+                                      <div key={f.finding_id} className={`audit-finding sev-${f.severity}`}>
+                                        <div className="audit-finding-head">
+                                          <span className={`sev-pill sev-${f.severity}`}>{f.severity}</span>
+                                          <strong>{f.title}</strong>
+                                        </div>
+                                        <div className="audit-excerpt">“{f.excerpt}”</div>
+                                        <div className="audit-explain">{f.explanation}</div>
+                                        <div className="audit-rec">
+                                          <strong>Khuyến nghị:</strong> {f.recommendation}
+                                        </div>
+                                        <button
+                                          className="cit-chip"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            openArticle(f.citation_unit_id)
+                                          }}
+                                        >
+                                          <BookIcon size={12} /> {f.legal_basis}
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
 
                                 {msg.response?.calculations && msg.response.calculations.length > 0 && (
                                   <div className="calc-box">
@@ -983,19 +1203,33 @@ export function App() {
                                       onClick={() => handleExportMessage(msg, idx)}
                                     >
                                       <DownloadIcon size={13} />
-                                      <span className="hide-sm">Tải biên bản</span>
+                                      <span className="hide-sm">Tải .md</span>
+                                    </button>
+                                    <button
+                                      className="action-pill"
+                                      title="In hoặc xuất biên bản PDF chuẩn"
+                                      onClick={() => {
+                                        const prevUser =
+                                          idx > 0 && activeSession.messages[idx - 1]?.role === 'user'
+                                            ? activeSession.messages[idx - 1].content
+                                            : undefined
+                                        printConsultationMemo(msg, prevUser)
+                                      }}
+                                    >
+                                      <PrinterIcon size={13} />
+                                      <span className="hide-sm">In / PDF</span>
                                     </button>
                                     <button
                                       className={`action-icon-only ${msg.feedback === 'up' ? 'active-ok' : ''}`}
                                       title="Câu trả lời hữu ích"
-                                      onClick={() => handleFeedback(msg.id, 'up')}
+                                      onClick={() => handleFeedback(msg, idx, 'up')}
                                     >
                                       <ThumbUpIcon size={14} />
                                     </button>
                                     <button
                                       className={`action-icon-only ${msg.feedback === 'down' ? 'active-err' : ''}`}
-                                      title="Chưa chính xác / cần cải thiện"
-                                      onClick={() => handleFeedback(msg.id, 'down')}
+                                      title="Chưa chính xác / góp ý lỗi"
+                                      onClick={() => handleFeedback(msg, idx, 'down')}
                                     >
                                       <ThumbDownIcon size={14} />
                                     </button>
@@ -1018,6 +1252,23 @@ export function App() {
                                     </button>
                                   )}
                                 </div>
+
+                                {feedbackOpenMsgId === msg.id && (
+                                  <div className="feedback-reason-bar" onClick={(e) => e.stopPropagation()}>
+                                    <span>Chọn lý do cần cải thiện:</span>
+                                    <div className="feedback-reason-pills">
+                                      {FEEDBACK_REASONS.map((r) => (
+                                        <button
+                                          key={r}
+                                          className="preset-pill"
+                                          onClick={() => handleFeedback(msg, idx, 'down', r)}
+                                        >
+                                          {r}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </div>
 
                               {/* Gợi ý câu hỏi tiếp theo cho câu trả lời gần nhất */}
@@ -1054,7 +1305,7 @@ export function App() {
                             <div className="assistant-card thinking-card">
                               <div className="thinking-head">
                                 <span className="pulse-dot" />
-                                <strong>LaoĐộngAI đang thẩm định tình huống…</strong>
+                                <strong>{streamStageLabel || 'LaoĐộngAI đang thẩm định tình huống…'}</strong>
                                 <span className="thinking-timer">{elapsedSec.toFixed(1)}s</span>
                               </div>
                               <div className="thinking-steps">
@@ -1075,6 +1326,11 @@ export function App() {
                                   )
                                 })}
                               </div>
+                              {streamingText && (
+                                <div className="assistant-prose streaming-preview">
+                                  {renderRichLegalText(streamingText)}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1188,6 +1444,38 @@ export function App() {
                           Chuyên sâu
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        className={`preset-pill pii-toggle-btn ${maskPii ? 'active' : ''}`}
+                        title="Tự động ẩn danh CCCD, SĐT, email, họ tên ở máy cục bộ trước khi gửi lên Cloud LLM"
+                        onClick={() => {
+                          setMaskPii((v) => !v)
+                          notify(!maskPii ? 'Đã bật Lớp ẩn danh PII bảo vệ thông tin cá nhân' : 'Đã tắt ẩn danh PII')
+                        }}
+                      >
+                        <ShieldCheckIcon size={12} /> Ẩn danh PII
+                      </button>
+
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.docx,.txt"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          if (f) handleDocumentUpload(f)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="preset-pill attach-doc-btn"
+                        disabled={sending || uploadingDoc}
+                        title="Tải lên Hợp đồng lao động hoặc Quyết định sa thải (.pdf, .docx, .txt) để rà soát rủi ro"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <PaperclipIcon size={12} /> Rà soát HĐ
+                      </button>
 
                       <div className="date-presets hide-sm">
                         <button

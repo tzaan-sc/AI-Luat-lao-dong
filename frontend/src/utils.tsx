@@ -149,6 +149,85 @@ export function exportMessageMarkdown(msg: ChatMessage, userQuery?: string): str
   return lines.join('\n')
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/** P9.4: Mở cửa sổ in / xuất PDF chuẩn Biên bản Thẩm định Pháp lý. */
+export function printConsultationMemo(msg: ChatMessage, userQuery?: string): boolean {
+  const win = window.open('', '_blank', 'width=860,height=920')
+  if (!win) {
+    window.print()
+    return false
+  }
+  const resp = msg.response
+  const audit = msg.documentAudit
+  const title = audit
+    ? `Biên bản Rà soát Tài liệu — ${audit.filename}`
+    : 'Biên bản Thẩm định Pháp lý — LaoĐộngAI'
+  const verdict = audit
+    ? `Mức độ rủi ro tổng thể: ${audit.overall_risk === 'HIGH' ? 'RỦI RO CAO' : audit.overall_risk === 'MEDIUM' ? 'RỦI RO TRUNG BÌNH' : 'RỦI RO THẤP'}`
+    : resp?.verdict_label_vi || 'Tham khảo pháp luật lao động'
+  const eventDate = audit?.event_date || resp?.event_date || ''
+  const cits = audit?.citations || resp?.citations || []
+  const calcs = resp?.calculations || []
+  const bodyHtml = escapeHtml(msg.content)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br/>')
+
+  win.document.write(`<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"/>
+<title>${escapeHtml(title)}</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #111827; margin: 28px 36px; line-height: 1.55; font-size: 13.5px; }
+  .memo-head { border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .memo-brand { font-size: 18px; font-weight: 700; color: #0f766e; }
+  .memo-meta { font-size: 12px; color: #4b5563; text-align: right; }
+  .memo-verdict { background: #f0fdfa; border: 1px solid #99f6e4; padding: 10px 14px; border-radius: 8px; font-weight: 700; margin-bottom: 16px; color: #115e59; }
+  h3 { font-size: 14px; margin: 16px 0 8px; color: #0f172a; border-left: 3px solid #0f766e; padding-left: 8px; }
+  .memo-query { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+  th { background: #f1f5f9; }
+  .memo-footer { margin-top: 24px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 11.5px; color: #64748b; }
+  @media print { body { margin: 12mm; } }
+</style></head><body>
+  <div class="memo-head">
+    <div><div class="memo-brand">LaoĐộngAI — Biên bản Thẩm định Pháp lý</div><div>CT-LegalRAG V2 • Pháp luật Lao động Việt Nam (2019–2026)</div></div>
+    <div class="memo-meta">Ngày xuất: ${escapeHtml(new Date().toLocaleString('vi-VN'))}<br/>Mốc hiệu lực: ${escapeHtml(formatDateVi(eventDate))}</div>
+  </div>
+  <div class="memo-verdict">${escapeHtml(verdict)}</div>
+  ${userQuery ? `<h3>1. Tình huống / Yêu cầu thẩm định</h3><div class="memo-query">${escapeHtml(userQuery)}</div>` : ''}
+  <h3>2. Nội dung phân tích & lập luận</h3>
+  <div>${bodyHtml}</div>
+  ${
+    calcs.length > 0
+      ? `<h3>3. Kết quả tính toán pháp lý tất định</h3><ul>${calcs
+          .map((c) => `<li><strong>${escapeHtml(c.title)}</strong> (${escapeHtml(c.legal_basis)}): ${escapeHtml(c.summary_vi)}</li>`)
+          .join('')}</ul>`
+      : ''
+  }
+  ${
+    cits.length > 0
+      ? `<h3>Căn cứ pháp lý đối chiếu</h3><table><thead><tr><th>Điều khoản</th><th>Hiệu lực</th><th>Trạng thái</th></tr></thead><tbody>${cits
+          .map(
+            (c) =>
+              `<tr><td><strong>${escapeHtml(c.display_label || formatShortUnit(c.unit_id))}</strong></td><td>${escapeHtml(formatDateVi(c.effective_from))} → ${escapeHtml(formatDateVi(c.effective_to))}</td><td>${c.is_valid_at_event_date ? 'Còn hiệu lực' : 'Tham khảo'}</td></tr>`,
+          )
+          .join('')}</tbody></table>`
+      : ''
+  }
+  <div class="memo-footer">Lưu ý miễn trừ trách nhiệm: Biên bản do hệ thống AI nghiên cứu CT-LegalRAG tổng hợp từ văn bản pháp luật chính thức, chỉ mang tính tham khảo học thuật và hỗ trợ rà soát, không thay thế ý kiến tư vấn pháp lý chính thức của luật sư.</div>
+  <script>window.onload = function(){ window.focus(); window.print(); };</script>
+</body></html>`)
+  win.document.close()
+  return true
+}
+
 export function exportSessionMarkdown(session: ConsultationSession): string {
   const lines: string[] = [
     `# Phiên tư vấn: ${session.title}`,
