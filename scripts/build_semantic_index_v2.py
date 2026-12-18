@@ -69,8 +69,14 @@ def embed_batch_with_retry(
             norms = np.where(norms == 0, 1.0, norms)
             return arr / norms
         if resp.status_code in (429, 503):
-            wait_s = min(65.0, 8.0 * attempt)
-            print(f"  [RATE-LIMIT {resp.status_code}] Chờ {wait_s:.0f}s rồi thử lại (lần {attempt}/{max_retries})...")
+            low = resp.text.lower()
+            if "per day" in low or "per_day" in low:
+                raise RuntimeError(f"Đã chạm hạn mức RPD trong ngày của {model}: {resp.text[:260]}")
+            wait_s = min(65.0, 10.0 * attempt)
+            print(
+                f"  [RATE-LIMIT {resp.status_code}] Chờ {wait_s:.0f}s rồi thử lại (lần {attempt}/{max_retries})...",
+                flush=True,
+            )
             time.sleep(wait_s)
             continue
         raise RuntimeError(f"Embedding HTTP {resp.status_code}: {resp.text[:300]}")
@@ -79,8 +85,14 @@ def embed_batch_with_retry(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build Gemini 768-dim Semantic Index for Corpus v2 (P8.1)")
-    parser.add_argument("--batch-size", type=int, default=32, help="Số Điều mỗi batch (mặc định 32 ~ 4K token)")
-    parser.add_argument("--sleep-sec", type=float, default=9.5, help="Nghỉ giữa các batch để giữ < 30K TPM")
+    parser.add_argument("--model", type=str, default=DEFAULT_EMBED_MODEL, help="Tên model embedding (mặc định gemini-embedding-2)")
+    parser.add_argument("--batch-size", type=int, default=32, help="Số Điều mỗi batch (mặc định 32 ~ 6K token)")
+    parser.add_argument("--sleep-sec", type=float, default=14.0, help="Nghỉ giữa các batch để giữ < 30K TPM")
+    parser.add_argument(
+        "--include-legacy",
+        action="store_true",
+        help="Nhúng cả các văn bản đã hết hiệu lực trước 2021 (như BLLĐ 2012); mặc định bỏ qua để lọt trần 1.000 RPD Free Tier",
+    )
     parser.add_argument("--out", type=Path, default=DEFAULT_SEMANTIC_NPZ)
     args = parser.parse_args()
 
@@ -93,7 +105,12 @@ def main() -> int:
         for ln in UNITS_PATH.read_text(encoding="utf-8").splitlines()
         if ln.strip()
     ]
-    articles = [u for u in all_units if u.get("hierarchy_level") == "Article"]
+    articles = [
+        u
+        for u in all_units
+        if u.get("hierarchy_level") == "Article"
+        and (args.include_legacy or u.get("effective_to") is None or str(u.get("effective_to")) >= "2021-01-01")
+    ]
     unit_ids = [u["unit_id"] for u in articles]
     eff_from = np.asarray([date_to_int(u.get("effective_from"), 0) for u in articles], dtype=np.int32)
     eff_to = np.asarray([date_to_int(u.get("effective_to"), 99991231) for u in articles], dtype=np.int32)
@@ -103,13 +120,14 @@ def main() -> int:
     vecs = np.zeros((n, DEFAULT_EMBED_DIM), dtype=np.float32)
     done_count = 0
 
-    # Nạp checkpoint nếu lần trước đang chạy dở
+    # Nạp checkpoint nếu lần trước đang chạy dở (khớp cả danh sách unit_ids lẫn model)
     if CHECKPOINT_PATH.exists():
-        ck = np.load(CHECKPOINT_PATH, allow_pickle=False)
-        if ck["unit_ids"].tolist() == unit_ids:
-            vecs = ck["embeddings"].astype(np.float32)
-            done_count = int(ck["done_count"].item())
-            print(f"[RESUME] Khôi phục checkpoint {done_count}/{n} Điều đã embed.")
+        with np.load(CHECKPOINT_PATH, allow_pickle=False) as ck:
+            ck_model = str(ck["model_name"].item()) if "model_name" in ck else ""
+            if ck["unit_ids"].tolist() == unit_ids and ck_model == args.model:
+                vecs = ck["embeddings"].astype(np.float32)
+                done_count = int(ck["done_count"].item())
+                print(f"[RESUME] Khôi phục checkpoint {done_count}/{n} Điều ({args.model}).", flush=True)
 
     url = f"{cfg.llm_base_url.rstrip('/')}/embeddings"
     headers = {"Authorization": f"Bearer {cfg.llm_api_key}", "Content-Type": "application/json"}
@@ -123,18 +141,22 @@ def main() -> int:
                 url,
                 headers,
                 texts[start:end],
-                model=DEFAULT_EMBED_MODEL,
+                model=args.model,
                 dimensions=DEFAULT_EMBED_DIM,
             )
             vecs[start:end] = batch_vecs
             done_count = end
             dt = time.perf_counter() - t0
-            print(f"  [EMBED] {done_count:4d}/{n} Điều ({done_count * 100 / n:5.1f}%) | elapsed={dt:.1f}s")
+            print(
+                f"  [EMBED:{args.model}] {done_count:4d}/{n} Điều ({done_count * 100 / n:5.1f}%) | elapsed={dt:.1f}s",
+                flush=True,
+            )
             np.savez_compressed(
                 CHECKPOINT_PATH,
                 unit_ids=np.asarray(unit_ids),
                 embeddings=vecs,
                 done_count=np.asarray(done_count),
+                model_name=np.asarray(args.model),
             )
             if end < n and args.sleep_sec > 0:
                 time.sleep(args.sleep_sec)
@@ -145,12 +167,12 @@ def main() -> int:
         embeddings=vecs,
         eff_from=eff_from,
         eff_to=eff_to,
-        model_name=np.asarray(DEFAULT_EMBED_MODEL),
+        model_name=np.asarray(args.model),
     )
     if CHECKPOINT_PATH.exists():
         CHECKPOINT_PATH.unlink(missing_ok=True)
     size_mb = args.out.stat().st_size / (1024 * 1024)
-    print(f"[OK] Đã lưu Semantic Index Corpus v2 ({n} Điều × {DEFAULT_EMBED_DIM}d, {size_mb:.2f} MB) -> {args.out}")
+    print(f"[OK] Đã lưu Semantic Index Corpus v2 ({n} Điều × {DEFAULT_EMBED_DIM}d, {args.model}, {size_mb:.2f} MB) -> {args.out}", flush=True)
     return 0
 
 

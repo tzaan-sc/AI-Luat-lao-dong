@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_SEMANTIC_NPZ = PROJECT_ROOT / "data" / "processed" / "gemini_articles_v2.npz"
-DEFAULT_EMBED_MODEL = "gemini-embedding-001"
+DEFAULT_EMBED_MODEL = "gemini-embedding-2"
 DEFAULT_EMBED_DIM = 768
 
 
