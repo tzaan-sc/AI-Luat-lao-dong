@@ -30,7 +30,15 @@ DEV_PATH = PROJECT_ROOT / "data" / "benchmark" / "dev.jsonl"
 TEST_PATH = PROJECT_ROOT / "data" / "benchmark" / "test.jsonl"
 REPORT_PATH = PROJECT_ROOT / "docs" / "data_ocr_cleanup_log.md"
 
-TARGET_DOCS = {"145-2020-ND-CP", "337-2025-ND-CP"}
+TARGET_DOCS = {
+    "145-2020-ND-CP",
+    "337-2025-ND-CP",
+    "12-2022-ND-CP",
+    "74-2024-ND-CP",
+    "293-2025-ND-CP",
+    "84-2015-QH13",
+    "158-2025-ND-CP",
+}
 
 # Quy tắc sửa chuỗi ngữ cảnh pháp lý an toàn (không false-positive), giữ nguyên kiểu chữ hoa/thường
 PHRASE_RULES: list[tuple[str, str]] = [
@@ -174,7 +182,12 @@ PHRASE_RULES: list[tuple[str, str]] = [
     (r"\bthông báo vê\b", "thông báo về"),
     (r"\bvê việc\b", "về việc"),
     (r"\blương tô thiểu\b", "lương tối thiểu"),
+    (r"\blương tôi thiêu\b", "lương tối thiểu"),
+    (r"\blương tối thiều\b", "lương tối thiểu"),
+    (r"\blương tôi thiểu\b", "lương tối thiểu"),
     (r"\btối thiêu\b", "tối thiểu"),
+    (r"\bkhông được thập hơn\b", "không được thấp hơn"),
+    (r"\bthập hơn\b", "thấp hơn"),
     (r"\bnôi dung\b", "nội dung"),
     (r"\bnôi quy\b", "nội quy"),
     (r"\bkỷ luât\b", "kỷ luật"),

@@ -136,6 +136,105 @@ STATUTE_CONFIGS: list[StatuteConfig] = [
         filename="10-2012-QH13.txt",
         expected_articles=242,
     ),
+    # --- Corpus v2 (Phase 7 — P7.3): 7 văn bản thực tiễn mở rộng ---
+    StatuteConfig(
+        doc_code="41-2024-QH15",
+        doc_title="Luật Bảo hiểm xã hội 2024",
+        doc_type="Law",
+        version_tag="v2025",
+        issued_date="2024-06-29",
+        effective_from="2025-07-01",
+        effective_to=None,
+        status="active",
+        amending_doc_code=None,
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=211199",
+        filename="41-2024-QH15.txt",
+        expected_articles=141,
+    ),
+    StatuteConfig(
+        doc_code="12-2022-ND-CP",
+        doc_title="Nghị định 12/2022/NĐ-CP quy định xử phạt vi phạm hành chính trong lĩnh vực lao động, bảo hiểm xã hội",
+        doc_type="Decree",
+        version_tag="v2022",
+        issued_date="2022-01-17",
+        effective_from="2022-01-17",
+        effective_to=None,
+        status="active",
+        amending_doc_code=None,
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=205182",
+        filename="12-2022-ND-CP.txt",
+        expected_articles=64,
+    ),
+    StatuteConfig(
+        doc_code="74-2024-ND-CP",
+        doc_title="Nghị định 74/2024/NĐ-CP quy định mức lương tối thiểu đối với người lao động (2024–2025)",
+        doc_type="Decree",
+        version_tag="v2024",
+        issued_date="2024-06-30",
+        effective_from="2024-07-01",
+        effective_to="2025-12-31",
+        status="repealed",
+        amending_doc_code="293-2025-ND-CP",
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=210536",
+        filename="74-2024-ND-CP.txt",
+        expected_articles=5,
+    ),
+    StatuteConfig(
+        doc_code="293-2025-ND-CP",
+        doc_title="Nghị định 293/2025/NĐ-CP quy định mức lương tối thiểu đối với người lao động từ năm 2026",
+        doc_type="Decree",
+        version_tag="v2026",
+        issued_date="2025-11-10",
+        effective_from="2026-01-01",
+        effective_to=None,
+        status="active",
+        amending_doc_code=None,
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=215832",
+        filename="293-2025-ND-CP.txt",
+        expected_articles=5,
+    ),
+    StatuteConfig(
+        doc_code="84-2015-QH13",
+        doc_title="Luật An toàn, vệ sinh lao động 2015",
+        doc_type="Law",
+        version_tag="v2016",
+        issued_date="2015-06-25",
+        effective_from="2016-07-01",
+        effective_to=None,
+        status="active",
+        amending_doc_code=None,
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=180606",
+        filename="84-2015-QH13.txt",
+        expected_articles=93,
+    ),
+    StatuteConfig(
+        doc_code="50-2024-QH15",
+        doc_title="Luật Công đoàn 2024",
+        doc_type="Law",
+        version_tag="v2025",
+        issued_date="2024-11-27",
+        effective_from="2025-07-01",
+        effective_to=None,
+        status="active",
+        amending_doc_code=None,
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=212478",
+        filename="50-2024-QH15.txt",
+        expected_articles=37,
+    ),
+    StatuteConfig(
+        doc_code="158-2025-ND-CP",
+        doc_title="Nghị định 158/2025/NĐ-CP hướng dẫn thi hành Luật Bảo hiểm xã hội về BHXH bắt buộc",
+        doc_type="Decree",
+        version_tag="v2025",
+        issued_date="2025-06-25",
+        effective_from="2025-07-01",
+        effective_to=None,
+        status="active",
+        amending_doc_code=None,
+        source_url="https://vanban.chinhphu.vn/?pageid=27160&docid=214189",
+        filename="158-2025-ND-CP.txt",
+        expected_articles=45,
+    ),
 ]
 
 # 4 Điều của BLLĐ 45/2019/QH14 bị sửa đổi/bổ sung theo bản ký chính thức 18/VBHN-VPQH (12/02/2026)
@@ -335,6 +434,55 @@ def _clean_doc_specific_ocr(doc_code: str, raw_text: str) -> str:
             "Điều 70. Trình tự, thủ tục xử lý kỹ luật lao động Trình tự, thủ tục xử lý kỷ luật lao động",
             "Điều 70. Trình tự, thủ tục xử lý kỷ luật lao động\nTrình tự, thủ tục xử lý kỷ luật lao động",
         )
+
+    if doc_code == "158-2025-ND-CP":
+        text = text.replace("Điều 39, Tính thời gian", "Điều 39. Tính thời gian", 1)
+
+    if doc_code == "293-2025-ND-CP":
+        text = text.replace(
+            "Điều 5.HTiệu lực và tráchinhiệm thi hành",
+            "Điều 5. Hiệu lực và trách nhiệm thi hành",
+        )
+        text = text.replace(
+            "1. Nghị Đình này gỗ nh thi hành từ ngày 01 tháng 01 năm 2026.",
+            "1. Nghị định này có hiệu lực thi hành từ ngày 01 tháng 01 năm 2026.",
+        )
+        text = text.replace(
+            "2. Nghị điền số 74/2024/6Đ-CP ngày 30 tháng 6 năm 2024 của Chính phủ quy định mức lương tối thiều đối với người lao động làm việc theo hợp đồng lao động hết hiệu lực kế từ ngày Nghị định này có hiệu lực thi hành.",
+            "2. Nghị định số 74/2024/NĐ-CP ngày 30 tháng 6 năm 2024 của Chính phủ quy định mức lương tối thiểu đối với người lao động làm việc theo hợp đồng lao động hết hiệu lực kể từ ngày Nghị định này có hiệu lực thi hành.",
+        )
+        # Chuẩn hóa bảng mức lương tối thiểu 4 vùng tại Khoản 1 Điều 3 (đối chiếu bản ký chính thức)
+        text = re.sub(
+            r"Mức lương tối thiểu tháng \| Mức lương tối thiểu giờ[\s\S]*?(?=\n2\. Danh mục địa bàn)",
+            (
+                "Vùng I: mức lương tối thiểu tháng là 5.310.000 đồng/tháng; mức lương tối thiểu giờ là 25.500 đồng/giờ.\n"
+                "Vùng II: mức lương tối thiểu tháng là 4.730.000 đồng/tháng; mức lương tối thiểu giờ là 22.700 đồng/giờ.\n"
+                "Vùng III: mức lương tối thiểu tháng là 4.140.000 đồng/tháng; mức lương tối thiểu giờ là 20.000 đồng/giờ.\n"
+                "Vùng IV: mức lương tối thiểu tháng là 3.700.000 đồng/tháng; mức lương tối thiểu giờ là 17.800 đồng/giờ."
+            ),
+            text,
+        )
+        # Cắt bỏ Phụ lục danh sách xã/phường sau chữ ký Điều 5
+        idx_cut = text.find("Các Bộ trưởng, Thủ tr")
+        if idx_cut != -1:
+            text = text[:idx_cut].rstrip()
+
+    if doc_code == "74-2024-ND-CP":
+        text = re.sub(
+            r"Mức lương tôi thiểu tháng \| Mức lương tối thiểu giờ[\s\S]*?(?=\n2\. Danh mục địa)",
+            (
+                "Vùng I: mức lương tối thiểu tháng là 4.960.000 đồng/tháng; mức lương tối thiểu giờ là 23.800 đồng/giờ.\n"
+                "Vùng II: mức lương tối thiểu tháng là 4.410.000 đồng/tháng; mức lương tối thiểu giờ là 21.200 đồng/giờ.\n"
+                "Vùng III: mức lương tối thiểu tháng là 3.860.000 đồng/tháng; mức lương tối thiểu giờ là 18.600 đồng/giờ.\n"
+                "Vùng IV: mức lương tối thiểu tháng là 3.450.000 đồng/tháng; mức lương tối thiểu giờ là 16.600 đồng/giờ."
+            ),
+            text,
+        )
+        idx_cut = text.find("Phụ lục\nDANH MỤC")
+        if idx_cut == -1:
+            idx_cut = text.find("PHỤ LỤC")
+        if idx_cut != -1:
+            text = text[:idx_cut].rstrip()
 
     return text
 

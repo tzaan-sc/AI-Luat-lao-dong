@@ -265,8 +265,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="OCR official scanned Vietnamese statute PDFs.")
     parser.add_argument(
         "--doc",
-        choices=["337-2025-ND-CP", "145-2020-ND-CP", "18-VBHN-VPQH-pages", "18-VBHN-VPQH-build"],
         required=True,
+        help="Mã văn bản (tương ứng data/raw/<doc>.pdf) hoặc 18-VBHN-VPQH-pages / 18-VBHN-VPQH-build",
     )
     parser.add_argument("--start-page", type=int, default=1)
     parser.add_argument("--end-page", type=int, default=None)
@@ -277,29 +277,7 @@ def main() -> int:
     tesseract_exe = find_tesseract()
     tessdata_dir = ensure_vie_traineddata()
 
-    if args.doc == "337-2025-ND-CP":
-        ocr_pdf(
-            RAW_DIR / "337-2025-ND-CP.pdf",
-            RAW_DIR / "337-2025-ND-CP.txt",
-            tesseract_exe,
-            tessdata_dir,
-            start_page=args.start_page,
-            end_page=args.end_page,
-            dpi=args.dpi,
-            workers=args.workers,
-        )
-    elif args.doc == "145-2020-ND-CP":
-        ocr_pdf(
-            RAW_DIR / "145-2020-ND-CP.pdf",
-            RAW_DIR / "145-2020-ND-CP.txt",
-            tesseract_exe,
-            tessdata_dir,
-            start_page=args.start_page,
-            end_page=args.end_page,
-            dpi=args.dpi,
-            workers=args.workers,
-        )
-    elif args.doc == "18-VBHN-VPQH-pages":
+    if args.doc == "18-VBHN-VPQH-pages":
         # OCR đúng 6 trang có sửa đổi/chú thích đã xác minh từ bản ký chính thức 18/VBHN-VPQH:
         #   p.1 (Lời nói đầu - 3 Luật sửa đổi), p.25 (Điều 59), p.26 (Điều 61),
         #   p.52 (Điều 139 - Luật Dân số 113/2025), p.58 (Điều 154 - Luật 71/2025), p.82 (Điều 220)
@@ -318,6 +296,20 @@ def main() -> int:
             shutil.rmtree(tmp_dir, ignore_errors=True)
     elif args.doc == "18-VBHN-VPQH-build":
         build_18_vbhn_consolidated()
+    else:
+        pdf_path = RAW_DIR / f"{args.doc}.pdf"
+        if not pdf_path.exists():
+            raise FileNotFoundError(f"Không tìm thấy {pdf_path}")
+        ocr_pdf(
+            pdf_path,
+            RAW_DIR / f"{args.doc}.txt",
+            tesseract_exe,
+            tessdata_dir,
+            start_page=args.start_page,
+            end_page=args.end_page,
+            dpi=args.dpi,
+            workers=args.workers,
+        )
     return 0
 
 
