@@ -45,9 +45,19 @@ export interface NaiveComparisonPayload {
   temporal_warnings: string[]
 }
 
+export interface CalculationItem {
+  tool_name: string
+  title: string
+  summary_vi: string
+  legal_basis: string
+}
+
 export interface QueryResponse {
   query: string
+  rewritten_query?: string | null
   mode: 'live_llm' | 'offline_verified_demo'
+  model_used?: string | null
+  semantic_search_used?: boolean
   actor_role: string
   question_intent: string
   legal_events: string[]
@@ -58,6 +68,7 @@ export interface QueryResponse {
   verdict_label_vi: string
   guard_reason: string
   answer_text: string
+  calculations?: CalculationItem[]
   conditions: ConditionCheckItem[]
   exceptions: ExceptionCheckItem[]
   missing_info_questions: string[]

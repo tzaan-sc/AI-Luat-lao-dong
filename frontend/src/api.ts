@@ -50,6 +50,7 @@ export const api = {
       conversation_history: { role: 'user' | 'assistant'; content: string }[]
       compare_naive: boolean
       use_llm: boolean
+      reasoning_mode?: 'fast' | 'deep'
     },
     signal?: AbortSignal,
   ) =>

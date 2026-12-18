@@ -194,9 +194,10 @@ export function App() {
   const speechRef = useRef<SpeechRecognitionLike | null>(null)
   const speechSupported = typeof window !== 'undefined' && getSpeechCtor() !== null
 
-  // Tùy chọn chuyên gia (ẩn gọn trong tab Độ tin cậy)
+  // Tùy chọn chuyên gia & chế độ suy luận (Tiêu chuẩn vs Chuyên sâu)
   const [compareNaive, setCompareNaive] = useState(false)
   const [useLlm, setUseLlm] = useState(true)
+  const [reasoningMode, setReasoningMode] = useState<'fast' | 'deep'>('fast')
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
@@ -425,6 +426,7 @@ export function App() {
           conversation_history: historyPayload,
           compare_naive: compareNaive,
           use_llm: useLlm,
+          reasoning_mode: reasoningMode,
         },
         controller.signal,
       )
@@ -847,11 +849,13 @@ export function App() {
                                       }`}
                                       title={
                                         msg.response.mode === 'live_llm'
-                                          ? 'Đang suy luận bằng mô hình ngôn ngữ (LLM) kết hợp kiểm chứng điều kiện'
+                                          ? `Suy luận bằng ${msg.response.model_used || 'LLM'}${msg.response.semantic_search_used ? ' + Semantic Search' : ''}`
                                           : 'Đang chạy bộ kiểm chứng quy tắc nội bộ (chưa kết nối LLM trong .env)'
                                       }
                                     >
-                                      {msg.response.mode === 'live_llm' ? 'AI LLM' : 'Chế độ Offline'}
+                                      {msg.response.mode === 'live_llm'
+                                        ? msg.response.model_used || 'AI LLM'
+                                        : 'Chế độ Offline'}
                                     </span>
                                     <span className="latency-chip">
                                       {msg.response.latency_sec.toFixed(1)}s • Mốc {formatDateVi(msg.response.event_date)}
@@ -883,6 +887,23 @@ export function App() {
                                 )}
 
                                 <div className="assistant-prose">{renderRichLegalText(msg.content)}</div>
+
+                                {msg.response?.calculations && msg.response.calculations.length > 0 && (
+                                  <div className="calc-box">
+                                    <div className="calc-box-title">
+                                      <SparklesIcon size={13} /> Kết quả tính toán pháp lý tất định (đã kiểm chứng)
+                                    </div>
+                                    {msg.response.calculations.map((cal, cIdx) => (
+                                      <div key={cIdx} className="calc-item">
+                                        <div className="calc-item-head">
+                                          <strong>{cal.title}</strong>
+                                          <span className="calc-basis">{cal.legal_basis}</span>
+                                        </div>
+                                        <div className="calc-item-body">{renderRichLegalText(cal.summary_vi)}</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
 
                                 {msg.response && msg.response.missing_info_questions.length > 0 && (
                                   <div className="followup-box">
@@ -1149,6 +1170,24 @@ export function App() {
                           </button>
                         )}
                       </label>
+
+                      <div className="mode-switch-group" title="Chọn tốc độ & độ sâu suy luận">
+                        <button
+                          type="button"
+                          className={`preset-pill ${reasoningMode === 'fast' ? 'active' : ''}`}
+                          onClick={() => setReasoningMode('fast')}
+                        >
+                          Tiêu chuẩn
+                        </button>
+                        <button
+                          type="button"
+                          className={`preset-pill ${reasoningMode === 'deep' ? 'active' : ''}`}
+                          title="Ưu tiên gemini-3.8-flash cho ca đa điều khoản phức tạp (20 câu/ngày)"
+                          onClick={() => setReasoningMode('deep')}
+                        >
+                          Chuyên sâu
+                        </button>
+                      </div>
 
                       <div className="date-presets hide-sm">
                         <button

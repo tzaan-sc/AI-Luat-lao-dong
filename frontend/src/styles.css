@@ -868,6 +868,40 @@ body {
   font-size: 0.84rem;
   color: var(--warn);
 }
+
+.calc-box {
+  margin-top: 12px;
+  padding: 11px 13px;
+  background: var(--teal-bg);
+  border: 1px solid rgba(15, 118, 110, 0.25);
+  border-radius: 10px;
+  font-size: 0.83rem;
+}
+.calc-box-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--teal);
+  margin-bottom: 7px;
+}
+.calc-item {
+  padding-top: 6px;
+  margin-top: 6px;
+  border-top: 1px dashed rgba(15, 118, 110, 0.22);
+}
+.calc-item:first-of-type { padding-top: 0; margin-top: 0; border-top: none; }
+.calc-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.calc-basis { font-size: 0.72rem; color: var(--ink-muted); }
+.calc-item-body .prose-p { margin: 0; font-size: 0.83rem; }
+.mode-switch-group { display: inline-flex; align-items: center; gap: 4px; }
 .followup-title { font-weight: 700; margin-bottom: 8px; }
 .clarify-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .clarify-chip {
