@@ -102,6 +102,7 @@ class CTTemporalGraphRetriever:
         ai_client: UnifiedKaggleAIClient | None = None,
         # Tùy chọn backend in-memory (NumPy + adjacency) cho Kaggle batch & dev component eval
         corpus_vecs: np.ndarray | None = None,
+        semantic_search_fn: Callable[[str, int, str | None], list[dict[str, Any]]] | None = None,
         rerank_fn: Callable[[str, list[dict[str, Any]], int], list[dict[str, Any]]] | None = None,
         units_path: Path = UNITS_PATH,
         rels_path: Path = RELS_PATH,
@@ -135,6 +136,7 @@ class CTTemporalGraphRetriever:
         self.neo4j_database = neo4j_database
         self.ai_client = ai_client
         self.corpus_vecs = corpus_vecs
+        self.semantic_search_fn = semantic_search_fn
         self.rerank_fn = rerank_fn
 
         self.dense_top_k = dense_top_k
@@ -176,6 +178,12 @@ class CTTemporalGraphRetriever:
                 d["rank"] = rank
                 out.append(d)
             return out
+
+        if self.semantic_search_fn is not None:
+            try:
+                return self.semantic_search_fn(query, top_k, event_date)
+            except Exception:
+                return []
 
         if self.qdrant is not None:
             vec = (
@@ -297,12 +305,17 @@ class CTTemporalGraphRetriever:
         query_vec: np.ndarray | list[float] | None,
         slice_top_k: int,
         is_compare: bool,
+        enable_semantic: bool = True,
     ) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
-        dense_hits = self._dense_search(
-            query,
-            top_k=self.dense_top_k,
-            event_date=slice_date,
-            query_vec=query_vec,
+        dense_hits = (
+            self._dense_search(
+                query,
+                top_k=self.dense_top_k,
+                event_date=slice_date,
+                query_vec=query_vec,
+            )
+            if enable_semantic
+            else []
         )
         bm25_hits = self.bm25.search(query, top_k=self.bm25_top_k, event_date=slice_date)
 
@@ -439,6 +452,7 @@ class CTTemporalGraphRetriever:
         plan: DecompositionPlan | None = None,
         *,
         query_vec: np.ndarray | list[float] | None = None,
+        enable_semantic: bool = True,
     ) -> RetrievedEvidenceBundle:
         """Truy xuất bằng chứng đầy đủ (đơn lát cắt hoặc song song 2 lát cắt cho Q6_compare)."""
         t0 = time.perf_counter()
@@ -450,6 +464,7 @@ class CTTemporalGraphRetriever:
                 query_vec=query_vec,
                 slice_top_k=self.final_top_k,
                 is_compare=False,
+                enable_semantic=enable_semantic,
             )
             return RetrievedEvidenceBundle(
                 passages=passages,
@@ -467,6 +482,7 @@ class CTTemporalGraphRetriever:
                 query_vec=query_vec,
                 slice_top_k=half_k,
                 is_compare=True,
+                enable_semantic=enable_semantic,
             )
             p_old, m_old = self._retrieve_slice(
                 query,
@@ -475,6 +491,7 @@ class CTTemporalGraphRetriever:
                 query_vec=query_vec,
                 slice_top_k=half_k,
                 is_compare=True,
+                enable_semantic=enable_semantic,
             )
             # Xen kẽ 2 lát cắt để cả mốc mới & mốc cũ đều xuất hiện ngay trong Top-5!
             merged: list[dict[str, Any]] = []
@@ -512,6 +529,7 @@ class CTTemporalGraphRetriever:
             query_vec=query_vec,
             slice_top_k=self.final_top_k,
             is_compare=False,
+            enable_semantic=enable_semantic,
         )
         return RetrievedEvidenceBundle(
             passages=passages,
