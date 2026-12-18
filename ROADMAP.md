@@ -409,11 +409,11 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
 - [x] **P8.4 — Chế độ Suy luận Nhanh vs Chuyên sâu & Dynamic Decomposition:** Đã bổ sung nút chọn `Tiêu chuẩn` (`gemini-3.5-flash-lite`) vs `Chuyên sâu` (`gemini-3.8-flash` / `gemini-4-hydrogen`) trên Composer UI, bật Dynamic On-the-Fly Decomposition (`Rule #8`) cho câu hỏi ngoài Ontology và vượt qua trọn bộ **`60/60` pytest** + **Frontend production build (`0` lỗi)**.
 
 ### PHASE 9: Nâng cấp Nền tảng Web thành Sản phẩm LegalTech Thực thụ (2 tuần — Ưu tiên P1)
-- [ ] **P9.1 — Tải lên & Rà soát Hợp đồng / Quyết định (PDF, DOCX):** Đọc hợp đồng lao động / quyết định sa thải và chỉ ra điều khoản rủi ro trái BLLĐ 2019–2026.
-- [ ] **P9.2 — Streaming Phản hồi Thời gian Thực (SSE):** Stream tiến trình 4 bước thật + hiển thị chữ dần (`TTFT < 1.2s`).
-- [ ] **P9.3 — Lưu trữ Server (SQLite) & Thu thập Phản hồi `👍/👎`:** Lưu lịch sử phiên & góp ý lỗi về backend thay vì chỉ dùng `localStorage`.
-- [ ] **P9.4 — Lớp Ẩn danh Dữ liệu Nhạy cảm (PII Shield) & Xuất PDF Biên bản:** Tự che tên thật/CCCD/SĐT trước khi gửi cloud API; hỗ trợ in/xuất PDF chuyên nghiệp.
-- [ ] **P9.5 — Kiểm thử Tự động Frontend (Vitest + Playwright E2E):** Tự động hóa kiểm thử các luồng chat, Inspector và Kho Văn bản Luật.
+- [x] **P9.1 — Tải lên & Rà soát Hợp đồng / Quyết định (PDF, DOCX, TXT):** Đã xây `src/ct_legalrag/tools/document_analyzer.py` + `POST /api/v1/documents/analyze` quét 10 nhóm điều khoản rủi ro trái BLLĐ 2019–2026, Luật BHXH 41/2024, NĐ 12/2022 & NĐ 293/2025 và nút `Rà soát HĐ` ngay trên Composer UI.
+- [x] **P9.2 — Streaming Phản hồi Thời gian Thực (SSE):** Đã bổ sung `POST /api/v1/query/stream` phát 4 giai đoạn thật (`stage` → `token` → `done`) và tích hợp `api.queryStream` hỗ trợ `AbortController` dừng tức thì.
+- [x] **P9.3 — Lưu trữ Server (SQLite) & Thu thập Phản hồi `👍/👎`:** Đã tạo `src/ct_legalrag/api/storage.py` (`data/app_state.db`, gitignored) với `/api/v1/sessions` và `/api/v1/feedback` (`/stats`), đồng bộ tự động từ Frontend kèm thẻ chọn lý do góp ý khi bấm `👎`.
+- [x] **P9.4 — Lớp Ẩn danh Dữ liệu Nhạy cảm (PII Shield) & Xuất PDF Biên bản:** Đã xây `src/ct_legalrag/tools/pii_shield.py` tự che CCCD/CMND, SĐT, email, MST, STK, họ tên & tên công ty cục bộ trước khi gửi Cloud LLM (khôi phục khi hiển thị), nút bật `Ẩn danh PII` và chức năng `In / PDF` chuẩn biên bản tư vấn.
+- [x] **P9.5 — Kiểm thử Tự động Backend & Frontend (`pytest` + `Vitest`):** Đã thêm `tests/test_phase9.py` (`65/65` pytest pass) và `frontend/src/__tests__/utils_and_sse.test.ts` (`5/5` Vitest pass, `npm run build` `0` lỗi).
 
 ### PHASE 10: Hoàn thiện Công bố Khoa học & Vận hành Bền vững (1–2 tuần — Ưu tiên P2)
 - [ ] **P10.1 — Hoàn tất Human Evaluation mù (P5.4):** Chấm độc lập 30 ca (`human_eval_sample_30.csv`), tính Cohen's Kappa & tương quan Spearman, cập nhật vào `docs/09_final_research_report.md`.

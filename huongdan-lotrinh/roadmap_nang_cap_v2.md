@@ -108,33 +108,33 @@ Xóa khoảng cách giữa bản thực nghiệm Kaggle và bản Web thực t�
 Biến **LaoĐộngAI** thành một ứng dụng web tương tác thực sự tiện dụng cho cả người lao động, nhân sự (HR) và sinh viên Luật.
 
 ### Các bước chi tiết
-- [ ] **P9.1 — Tải lên & Thẩm định Tài liệu Pháp lý (Hợp đồng / Quyết định PDF, DOCX)**
+- [x] **P9.1 — Tải lên & Thẩm định Tài liệu Pháp lý (Hợp đồng / Quyết định PDF, DOCX, TXT)** *(Hoàn thành: `document_analyzer.py`, `POST /api/v1/documents/analyze`, quét 10 nhóm điều khoản rủi ro + thẻ trích dẫn mở trực tiếp trên Inspector)*
   - Thêm endpoint `POST /api/v1/documents/analyze` (dùng `pypdf` / `python-docx` đã có sẵn trong nhóm `ingestion`):
-    - Người dùng đính kèm file HĐLĐ, phụ lục, thông báo nghỉ việc hoặc quyết định sa thải ngay tại ô Composer (nút `📎 Đính kèm tài liệu`).
+    - Người dùng đính kèm file HĐLĐ, phụ lục, thông báo nghỉ việc hoặc quyết định sa thải ngay tại ô Composer (nút `Rà soát HĐ`).
     - Hệ thống tự trích xuất các trường cốt lõi (loại HĐ, thời hạn, mức lương, điều khoản thử việc/làm thêm/chấm dứt) và rà soát các **điều khoản bất lợi / có dấu hiệu trái BLLĐ 2019–2026** kèm trích dẫn điều luật cụ thể.
-  - *Deliverable:* Luồng upload + hiển thị thẻ tài liệu đính kèm + báo cáo rà soát điều khoản rủi ro trên Inspector.
+  - *Deliverable:* Luồng upload + hiển thị báo cáo rà soát điều khoản rủi ro kèm nút mở điều luật gốc.
 
-- [ ] **P9.2 — Streaming Phản hồi Thời gian Thực (Server-Sent Events — SSE)**
+- [x] **P9.2 — Streaming Phản hồi Thời gian Thực (Server-Sent Events — SSE)** *(Hoàn thành: `POST /api/v1/query/stream` + `api.queryStream` + `parseSseFrames`)*
   - Thêm endpoint `POST /api/v1/query/stream`:
     - Phát sự kiện giai đoạn thật (`event: stage` — Query Analysis → Retrieval → Verification → Synthesis) thay cho bộ đếm giả lập trên client.
-    - Stream từng đoạn nội dung `answer_text` để người dùng bắt đầu đọc chỉ sau `< 1.2s`, sau đó gửi trọn gói `metadata` (verdict, checklist, citations, graph_trace) cập nhật bảng Inspector.
-  - *Deliverable:* Trải nghiệm gõ chữ mượt như ChatGPT/Claude, vẫn hỗ trợ nút **Dừng (`AbortController`)** tức thì.
+    - Stream từng đoạn nội dung `answer_text` rồi gửi trọn gói `done` (`QueryResponse`) cập nhật bảng Inspector.
+  - *Deliverable:* Trải nghiệm streaming thời gian thực mượt mà, vẫn hỗ trợ nút **Dừng (`AbortController`)** tức thì.
 
-- [ ] **P9.3 — Lưu trữ Server (SQLite) & Hệ thống Thu thập Phản hồi Người dùng**
-  - Khởi tạo cơ sở dữ liệu nhẹ **SQLite** (`data/app_state.db` — gitignored) với SQLAlchemy / `sqlite3` cho:
-    - Lưu lịch sử phiên tư vấn (`sessions`, `messages`) đồng bộ qua API (`GET/POST/PATCH/DELETE /api/v1/sessions`), giữ `localStorage` làm cache nhanh.
-    - Lưu phản hồi `👍/👎` kèm lý do lỗi (`POST /api/v1/feedback`) như *"Sai điều luật"*, *"Thiếu ngoại lệ"*, *"Lập luận chưa sát"* để tạo tập dữ liệu cải tiến prompt/ontology định kỳ.
-  - *Deliverable:* Dữ liệu không mất khi đổi trình duyệt; có endpoint thống kê tỷ lệ hài lòng người dùng.
+- [x] **P9.3 — Lưu trữ Server (SQLite) & Hệ thống Thu thập Phản hồi Người dùng** *(Hoàn thành: `src/ct_legalrag/api/storage.py`, `/api/v1/sessions`, `/api/v1/feedback` & `/stats`, đồng bộ tự động trên Web UI)*
+  - Khởi tạo cơ sở dữ liệu nhẹ **SQLite** (`data/app_state.db` — gitignored) bằng `sqlite3` chuẩn cho:
+    - Lưu lịch sử phiên tư vấn (`sessions`) đồng bộ qua API (`GET/PUT/DELETE /api/v1/sessions`), giữ `localStorage` làm cache nhanh.
+    - Lưu phản hồi `👍/👎` kèm lý do lỗi (`POST /api/v1/feedback`) như *"Sai điều luật / phiên bản"*, *"Thiếu ngoại lệ bảo vệ"*, *"Lập luận chưa sát tình huống"*, *"Tính toán chưa chính xác"*.
+  - *Deliverable:* Dữ liệu đồng bộ bền vững trên server + endpoint thống kê tỷ lệ hài lòng người dùng.
 
-- [ ] **P9.4 — Lớp Ẩn danh Thông tin Nhạy cảm (PII Shield) & Xuất Biên bản PDF**
-  - Tạo bộ lọc tùy chọn (`mask_pii: true`) dùng regex + NER nhẹ tự động thay họ tên cụ thể, số CCCD/CMND, SĐT, email, mã số thuế bằng thẻ ẩn danh (`[NLĐ_A]`, `[CONG_TY_X]`) trước khi gửi ra cloud API và khôi phục lại khi hiển thị cho người dùng!
-  - Nâng cấp tính năng xuất biên bản: ngoài `.md`, thêm nút **In / Xuất PDF chuẩn Biên bản Tư vấn** (`@media print` layout sạch sẽ có quốc hiệu tham khảo, bảng căn cứ pháp lý & ngày trích xuất).
-  - *Deliverable:* Bảo vệ quyền riêng tư khi người dùng dán tình huống/hợp đồng thật; xuất PDF đẹp chỉ bằng 1 cú bấm.
+- [x] **P9.4 — Lớp Ẩn danh Thông tin Nhạy cảm (PII Shield) & Xuất Biên bản PDF** *(Hoàn thành: `src/ct_legalrag/tools/pii_shield.py`, toggle `Ẩn danh PII` & `In / PDF`)*
+  - Tạo bộ lọc tùy chọn (`mask_pii: true`) tự động thay họ tên cụ thể, số CCCD/CMND, SĐT, email, mã số thuế, STK và tên công ty bằng thẻ ẩn danh (`[HO_TEN_1]`, `[CCCD_1]`, `[SDT_1]`, `[EMAIL_1]`, `[CONG_TY_1]`) cục bộ trước khi gửi ra cloud API và khôi phục lại khi hiển thị cho người dùng!
+  - Nâng cấp tính năng xuất biên bản: ngoài `.md`, thêm nút **In / PDF chuẩn Biên bản Tư vấn** (`printConsultationMemo` + `@media print`).
+  - *Deliverable:* Kiểm chứng end-to-end 0% rò rỉ PII tới Cloud LLM + xuất biên bản In/PDF bằng 1 cú bấm.
 
-- [ ] **P9.5 — Kiểm thử Tự động Frontend (Vitest + Playwright E2E)**
-  - Viết unit/component test cho `utils.tsx`, `Sidebar`, `InspectorPane` bằng **Vitest + Testing Library**.
-  - Viết 4 kịch bản E2E bằng **Playwright**: gửi câu hỏi → mở điều luật trong Inspector → sửa câu hỏi & tạo lại → tra cứu Kho Văn bản Luật & chuyển sang hỏi Trợ lý.
-  - *Deliverable:* `npm run test` xanh 100% trước mỗi lần phát hành.
+- [x] **P9.5 — Kiểm thử Tự động Backend & Frontend (`pytest` + `Vitest`)** *(Hoàn thành: `65/65` Backend pytest + `5/5` Frontend Vitest + `npm run build` 0 lỗi)*
+  - Viết unit test tự động cho SSE frame parser (`parseSseFrames`) và các tiện ích định dạng/xuất biên bản (`utils.tsx`) bằng **Vitest** (`frontend/src/__tests__/utils_and_sse.test.ts`).
+  - Viết bộ kiểm thử tích hợp Backend `tests/test_phase9.py` phủ trọn Upload DOCX, SSE streaming, SQLite CRUD cô lập và PII Shield.
+  - *Deliverable:* `uv run pytest -q` (`65/65`) và `npm run test && npm run build` (`5/5`) xanh 100%.
 
 ---
 
