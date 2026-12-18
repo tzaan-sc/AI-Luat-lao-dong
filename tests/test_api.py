@@ -299,3 +299,174 @@ def test_phase7_corpus_v2_minimum_wage_sanctions_and_dispute_resolution() -> Non
     docs = client.get("/api/v1/documents").json()
     doc_codes = {d["doc_code"] for d in docs}
     assert {"41-2024-QH15", "12-2022-ND-CP", "74-2024-ND-CP", "293-2025-ND-CP", "84-2015-QH13", "50-2024-QH15", "158-2025-ND-CP"} <= doc_codes
+
+
+def test_phase8_calculator_auto_compute_and_api_response() -> None:
+    """P8.3: API tự kích hoạt LegalCalculatorTool và trả về trường `calculations` đã kiểm chứng."""
+    r_ot = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Công ty yêu cầu nhân viên làm thêm 4 giờ mỗi ngày trong suốt 1 tháng có vi phạm giới hạn làm thêm giờ không?",
+            "event_date": "2026-05-10",
+            "use_llm": False,
+        },
+    )
+    assert r_ot.status_code == 200
+    d_ot = r_ot.json()
+    assert len(d_ot["calculations"]) >= 1
+    assert any(c["tool_name"] == "check_overtime_limits" for c in d_ot["calculations"])
+    assert any("40 giờ" in c["summary_vi"] for c in d_ot["calculations"])
+
+    r_mw = client.post(
+        "/api/v1/query",
+        json={
+            "query": "So sánh mức lương tối thiểu vùng I năm 2025 và năm 2026?",
+            "use_llm": False,
+        },
+    )
+    assert r_mw.status_code == 200
+    d_mw = r_mw.json()
+    assert any(c["tool_name"] == "compare_minimum_wage" for c in d_mw["calculations"])
+    assert any("5.310.000" in c["summary_vi"] and "4.960.000" in c["summary_vi"] for c in d_mw["calculations"])
+
+
+def test_phase8_contextual_query_rewriter_offline_and_llm() -> None:
+    """P8.2: Viết lại câu hỏi đa lượt (giữ ngữ cảnh lượt trước khi hỏi nối tiếp, không gộp khi đổi chủ đề)."""
+    from ct_legalrag.reasoning.query_rewriter import rewrite_conversational_query
+
+    # 1. Lượt đầu -> giữ nguyên
+    q0, rw0 = rewrite_conversational_query("Công ty sa thải tôi có đúng không?", [], use_llm=False)
+    assert q0 == "Công ty sa thải tôi có đúng không?"
+    assert rw0 is False
+
+    # 2. Lượt nối tiếp offline -> ghép an toàn với lượt trước
+    hist = [{"role": "user", "content": "Tôi ký HĐLĐ 24 tháng, công ty báo trước 15 ngày rồi cho nghỉ việc."}]
+    q1, rw1 = rewrite_conversational_query("Vậy tôi có được bồi thường không?", hist, use_llm=False)
+    assert rw1 is True
+    assert "24 tháng" in q1 and "bồi thường" in q1
+
+    # 3. Lượt nối tiếp có LLM mock -> tách rõ followup vs chủ đề mới
+    class _FakeLLM:
+        def __init__(self, rewritten: str, is_fu: bool) -> None:
+            self._r = rewritten
+            self._f = is_fu
+
+        def chat_json(self, *args, **kwargs):
+            return {"parsed": {"rewritten_query": self._r, "is_followup": self._f}}
+
+    q2, rw2 = rewrite_conversational_query(
+        "Còn nếu đang nuôi con 8 tháng tuổi thì sao?",
+        hist,
+        llm_client=_FakeLLM(
+            "Công ty báo trước 15 ngày đơn phương chấm dứt HĐLĐ 24 tháng với NLĐ đang nuôi con 8 tháng tuổi có đúng luật không?",
+            True,
+        ),
+        use_llm=True,
+    )
+    assert rw2 is True
+    assert "8 tháng tuổi" in q2 and "24 tháng" in q2
+
+    q3, rw3 = rewrite_conversational_query(
+        "Lương tối thiểu vùng I năm 2026 là bao nhiêu?",
+        hist,
+        llm_client=_FakeLLM("Lương tối thiểu vùng I năm 2026 là bao nhiêu?", False),
+        use_llm=True,
+    )
+    assert rw3 is False
+    assert q3 == "Lương tối thiểu vùng I năm 2026 là bao nhiêu?"
+
+
+def test_phase8_deep_reasoning_mode_and_dynamic_decomposition(monkeypatch) -> None:
+    """P8.4: Chế độ `deep` truyền model chuyên sâu (`gemini-3.8-flash`) và hỗ trợ Dynamic Decomposition."""
+    from ct_legalrag.api import main as api_main
+    from ct_legalrag.generation.llm_client import UnifiedKaggleAIClient
+
+    svc = api_main.get_service()
+    monkeypatch.setattr(svc, "_check_llm_reachable", lambda: True)
+    monkeypatch.setattr(svc.settings, "llm_base_url", "https://generativelanguage.googleapis.com/v1beta/openai")
+    captured: dict[str, object] = {}
+
+    def _fake_chat_json(self, sys_p, usr_p, **kw):
+        captured["model_override"] = kw.get("model_override")
+        return {
+            "parsed": {
+                "preliminary_verdict": "FACTUAL_EXPLANATION",
+                "cited_unit_ids": ["45-2019-QH14:v2021:Art113"],
+                "checked_conditions": [
+                    {
+                        "condition_id": "C_DYN_1",
+                        "description": "Số ngày nghỉ hằng năm tiêu chuẩn theo điều kiện làm việc",
+                        "status": "SATISFIED",
+                        "citation": "45-2019-QH14:v2021:Art113",
+                        "rationale": "NLĐ làm việc đủ 12 tháng trong điều kiện bình thường được nghỉ 12 ngày.",
+                    }
+                ],
+                "checked_exceptions": [],
+                "missing_info_questions": [],
+                "answer_text": "Theo Điều 113 BLLĐ 2019, NLĐ làm đủ 12 tháng được nghỉ hằng năm 12 ngày làm việc.",
+            },
+            "raw_text": "{}",
+            "prompt_tokens": 120,
+            "completion_tokens": 60,
+            "model_used": "gemini-3.8-flash",
+        }
+
+    monkeypatch.setattr(UnifiedKaggleAIClient, "chat_json", _fake_chat_json)
+    resp = client.post(
+        "/api/v1/query",
+        json={
+            "query": "Cách tính ngày nghỉ phép năm và thanh toán ngày phép chưa nghỉ khi thôi việc?",
+            "event_date": "2026-05-10",
+            "reasoning_mode": "deep",
+            "use_llm": True,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["mode"] == "live_llm"
+    assert data["model_used"] == "gemini-3.8-flash"
+    assert isinstance(captured.get("model_override"), list)
+    assert "gemini-3.8-flash" in captured["model_override"]
+    assert any(c["condition_id"] == "C_DYN_1" for c in data["conditions"])
+
+
+def test_phase8_gemini_semantic_index_temporal_search(monkeypatch) -> None:
+    """P8.1: Kiểm chứng nhân chấm vector + lọc hiệu lực thời gian trong GeminiSemanticIndex."""
+    import numpy as np
+
+    from ct_legalrag.retrieval.semantic_v2 import GeminiSemanticIndex
+
+    unit_map = {
+        "74-2024-ND-CP:v2024:Art3": {
+            "unit_id": "74-2024-ND-CP:v2024:Art3",
+            "doc_code": "74-2024-ND-CP",
+            "text": "Mức lương tối thiểu 2024-2025",
+            "effective_from": "2024-07-01",
+            "effective_to": "2025-12-31",
+        },
+        "293-2025-ND-CP:v2026:Art3": {
+            "unit_id": "293-2025-ND-CP:v2026:Art3",
+            "doc_code": "293-2025-ND-CP",
+            "text": "Mức lương tối thiểu 2026",
+            "effective_from": "2026-01-01",
+            "effective_to": None,
+        },
+    }
+    vecs = np.array([[0.99, 0.14], [0.95, 0.31]], dtype=np.float32)
+    vecs = vecs / np.linalg.norm(vecs, axis=1, keepdims=True)
+    idx = GeminiSemanticIndex(
+        unit_ids=["74-2024-ND-CP:v2024:Art3", "293-2025-ND-CP:v2026:Art3"],
+        embeddings=vecs,
+        eff_from=np.array([20240701, 20260101], dtype=np.int32),
+        eff_to=np.array([20251231, 99991231], dtype=np.int32),
+        unit_map=unit_map,
+    )
+    monkeypatch.setattr(idx, "embed_query", lambda q: np.array([1.0, 0.0], dtype=np.float32))
+
+    # Tại 2026-05-10, văn bản 74/2024 đã hết hiệu lực nên phải bị lọc bỏ, chỉ trả 293/2025!
+    hits_2026 = idx.search("lương tối thiểu vùng", top_k=5, event_date="2026-05-10")
+    assert [h["unit_id"] for h in hits_2026] == ["293-2025-ND-CP:v2026:Art3"]
+
+    # Tại 2025-06-01, văn bản 74/2024 còn hiệu lực, 293/2025 chưa có hiệu lực!
+    hits_2025 = idx.search("lương tối thiểu vùng", top_k=5, event_date="2025-06-01")
+    assert [h["unit_id"] for h in hits_2025] == ["74-2024-ND-CP:v2024:Art3"]

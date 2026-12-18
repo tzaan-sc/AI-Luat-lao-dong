@@ -31,6 +31,10 @@ class QueryRequest(BaseModel):
         default=True,
         description="Dùng LLM endpoint trong .env nếu sẵn sàng; tự động fallback sang chế độ kiểm chứng cục bộ",
     )
+    reasoning_mode: Literal["fast", "deep"] = Field(
+        default="fast",
+        description="Chế độ suy luận: 'fast' (Tiêu chuẩn — gemini-3.5-flash-lite) hoặc 'deep' (Chuyên sâu — gemini-3.8-flash)",
+    )
 
 
 class CitationDetail(BaseModel):
@@ -80,9 +84,19 @@ class NaiveComparisonPayload(BaseModel):
     temporal_warnings: list[str] = Field(default_factory=list)
 
 
+class CalculationItem(BaseModel):
+    tool_name: str
+    title: str
+    summary_vi: str
+    legal_basis: str
+
+
 class QueryResponse(BaseModel):
     query: str
+    rewritten_query: str | None = None
     mode: Literal["live_llm", "offline_verified_demo"]
+    model_used: str | None = None
+    semantic_search_used: bool = False
     actor_role: str
     question_intent: str
     legal_events: list[str]
@@ -93,6 +107,7 @@ class QueryResponse(BaseModel):
     verdict_label_vi: str
     guard_reason: str = ""
     answer_text: str
+    calculations: list[CalculationItem] = Field(default_factory=list)
     conditions: list[ConditionCheckItem] = Field(default_factory=list)
     exceptions: list[ExceptionCheckItem] = Field(default_factory=list)
     missing_info_questions: list[str] = Field(default_factory=list)

@@ -202,6 +202,9 @@ NGUYÊN TẮC BẮT BUỘC:
    - Mở đầu bằng kết luận tổng quát ngắn gọn, dứt khoát.
    - Tách rõ từng ý hỏi của người dùng bằng tiêu đề đậm (`**1. ...**`, `**2. ...**`): mỗi mục mở đầu bằng **Có / Không / Phụ thuộc điều kiện**, tiếp theo là **Căn cứ pháp lý** (Điểm, Khoản, Điều, tên văn bản đầy đủ) → **Áp dụng vào tình huống** → **Tiểu kết**.
    - Luôn có mục **`**Lưu ý quan trọng**`** ở cuối để phân tích các tình tiết định lượng bổ sung trong đề bài (giới hạn giờ/thời hạn/thủ tục liên quan) và phân biệt chế định pháp lý nếu dễ nhầm lẫn. Dùng xuống dòng (`\n\n`) và gạch đầu dòng (`- `) mạch lạc.
+8. PHÂN RÃ ĐỘNG (DYNAMIC DECOMPOSITION) & KẾT QUẢ TÍNH TOÁN TẤT ĐỊNH:
+   - Nếu mục `DANH SÁCH ĐIỀU KIỆN BẮT BUỘC CẦN KIỂM TRA` trống (câu hỏi ngoài Ontology có sẵn), BẮT BUỘC tự sinh 2–3 mục trong `checked_conditions` (kèm `condition_id` dạng `C_DYN_1`, `description` ngắn gọn bằng tiếng Việt, `status`, `citation` lấy đúng từ bằng chứng truy xuất) để bảng Thẩm định luôn đầy đủ.
+   - Nếu prompt cung cấp mục `KẾT QUẢ TÍNH TOÁN PHÁP LÝ ĐÃ KIỂM CHỨNG`, hãy ưu tiên sử dụng chính xác con số đã tính sẵn từ công cụ tất định thay vì tự nhẩm lại!
 
 Trả về DUY NHẤT 1 JSON hợp lệ:
 {
@@ -357,6 +360,8 @@ class ConditionVerifier:
         analysis: QueryAnalysis,
         plan: DecompositionPlan,
         bundle: RetrievedEvidenceBundle,
+        *,
+        calculations_block: str = "",
     ) -> str:
         cond_lines = [
             f"- {c.condition_id} ({'BẮT BUỘC' if c.is_mandatory else 'Tùy chọn'}): {c.name_vi} — {c.description[:180]}"
@@ -374,13 +379,19 @@ class ConditionVerifier:
             else analysis.event_date
         )
         evidence_str = _format_evidence_block(bundle.passages)
+        calc_section = (
+            f"\nKẾT QUẢ TÍNH TOÁN PHÁP LÝ ĐÃ KIỂM CHỨNG (TẤT ĐỊNH — ƯU TIÊN TRÍCH DẪN CHÍNH XÁC):\n{calculations_block}\n"
+            if calculations_block
+            else ""
+        )
         return (
             f"CÂU HỎI NGƯỜI DÙNG:\n{query}\n\n"
             f"THÔNG TIN PHÂN TÍCH:\n"
             f"- Ý định câu hỏi: {analysis.question_intent}\n"
             f"- Vai trò: {analysis.actor_role}\n"
             f"- Mốc thời gian áp dụng: {date_info}\n"
-            f"- Dữ kiện đã nêu: {facts_str}\n\n"
+            f"- Dữ kiện đã nêu: {facts_str}\n"
+            f"{calc_section}\n"
             f"DANH SÁCH ĐIỀU KIỆN BẮT BUỘC CẦN KIỂM TRA:\n" + "\n".join(cond_lines) + "\n\n"
             f"DANH SÁCH NGOẠI LỆ / BẢO VỆ CẦN RÀ SOÁT:\n" + "\n".join(exc_lines) + "\n\n"
             f"BẰNG CHỨNG PHÁP LUẬT ĐƯỢC TRUY XUẤT:\n{evidence_str}\n\n"

@@ -207,9 +207,14 @@ class UnifiedKaggleAIClient:
         max_tokens: int | None = None,
         seed: int | None = None,
         disable_think: bool = True,
+        model_override: list[str] | None = None,
     ) -> dict[str, Any]:
         """Gọi LLM OpenAI-compatible kèm Auto-Fallback khi gặp lỗi 429/quota/503."""
-        candidates = self._candidate_models()
+        candidates = (
+            list(dict.fromkeys([m.strip() for m in model_override if m and m.strip()] + self._candidate_models()))
+            if model_override
+            else self._candidate_models()
+        )
         last_exc: Exception | None = None
         for idx, model_name in enumerate(candidates):
             try:

@@ -29,6 +29,7 @@ from ct_legalrag.api.schemas import (
     ArticleSearchResponse,
     ArticleVersionSummary,
     BenchmarkResultsResponse,
+    CalculationItem,
     CitationDetail,
     ConditionCheckItem,
     DemoScenarioItem,
@@ -51,6 +52,7 @@ from ct_legalrag.reasoning.condition_extractor import (
     DecompositionPlan,
     OntologyKnowledgeBase,
 )
+from ct_legalrag.reasoning.query_rewriter import rewrite_conversational_query
 from ct_legalrag.reasoning.query_understanding import QueryAnalysis, QueryUnderstandingModule
 from ct_legalrag.reasoning.verifier import (
     SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE,
@@ -62,6 +64,8 @@ from ct_legalrag.reasoning.verifier import (
     enforce_answer_consistency,
 )
 from ct_legalrag.retrieval.ct_retriever import CTTemporalGraphRetriever, RetrievedEvidenceBundle
+from ct_legalrag.retrieval.semantic_v2 import GeminiSemanticIndex
+from ct_legalrag.tools.calculator import auto_compute_legal_metrics
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 RELS_PATH = PROJECT_ROOT / "data" / "processed" / "legal_relations.jsonl"
@@ -173,8 +177,14 @@ class LegalRAGService:
         )
         self.qu = QueryUnderstandingModule(llm_client=None, use_llm=False)
         self.ext = ConditionExtractor(ontology_kb=self.kb, strategy="graph_guided")
+        self.semantic_v2 = GeminiSemanticIndex.load_if_exists(self.kb.unit_map, settings=self.settings)
         self.retriever = CTTemporalGraphRetriever(
             bm25_index=self.bm25,
+            semantic_search_fn=(
+                (lambda q, k, dt: self.semantic_v2.search(q, top_k=k, event_date=dt))
+                if self.semantic_v2 is not None
+                else None
+            ),
             final_top_k=10,
             enable_temporal_filter=True,
             enable_graph_expansion=True,
@@ -641,7 +651,18 @@ class LegalRAGService:
 
     def query(self, req: QueryRequest) -> QueryResponse:
         t0 = time.perf_counter()
-        effective_query = self._compose_effective_query(req)
+        llm_available = bool(req.use_llm and self._check_llm_reachable())
+        ai_client = UnifiedKaggleAIClient(self.settings) if llm_available else None
+
+        # P8.2: Contextual Query Rewriting cho hội thoại đa lượt
+        hist_dicts = [{"role": t.role, "content": t.content} for t in req.conversation_history]
+        effective_query, was_rewritten = rewrite_conversational_query(
+            req.query,
+            hist_dicts,
+            llm_client=ai_client,
+            use_llm=llm_available,
+        )
+
         analysis = self.qu.analyze(effective_query)
         if req.actor_role != "auto":
             analysis.actor_role = req.actor_role  # type: ignore[assignment]
@@ -649,8 +670,31 @@ class LegalRAGService:
             analysis.event_date = req.event_date
             analysis.is_date_explicit = True
 
+        # P8.3: Tự động chạy bộ công cụ tính toán pháp lý tất định (LegalCalculatorTool)
+        calc_results = auto_compute_legal_metrics(
+            effective_query,
+            event_date=analysis.event_date,
+            comparison_date=analysis.comparison_date,
+        )
+        calc_block = "\n".join(
+            f"- {cr.title} ({cr.legal_basis}): {cr.summary_vi}" for cr in calc_results
+        )
+
+        # P8.1: Tải nóng semantic index nếu vừa được dựng mới
+        if self.semantic_v2 is None:
+            self.semantic_v2 = GeminiSemanticIndex.load_if_exists(self.kb.unit_map, settings=self.settings)
+            if self.semantic_v2 is not None:
+                self.retriever.semantic_search_fn = lambda q, k, dt: self.semantic_v2.search(
+                    q, top_k=k, event_date=dt
+                )
+        semantic_used = bool(
+            req.use_llm and self.semantic_v2 is not None and self.semantic_v2._is_google_endpoint()
+        )
+
         plan = self.ext.decompose(effective_query, analysis)
-        bundle = self.retriever.retrieve(effective_query, analysis, plan)
+        bundle = self.retriever.retrieve(
+            effective_query, analysis, plan, enable_semantic=semantic_used
+        )
         bundle, rounds_run, added_uids = self.verifier.run_corrective_retrieval(
             plan, bundle, analysis, self.retriever
         )
@@ -661,21 +705,37 @@ class LegalRAGService:
         ret_uids = [p["unit_id"] for p in bundle.passages]
 
         mode: str = "offline_verified_demo"
+        model_used: str | None = None
         matrix: ConditionEvidenceMatrix
         cited_ids: list[str]
         answer_text: str
 
-        if req.use_llm and self._check_llm_reachable():
+        # P8.4: Chế độ Tiêu chuẩn (fast) vs Chuyên sâu (deep)
+        deep_models = (
+            ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.6-flash"]
+            if req.reasoning_mode == "deep"
+            and "generativelanguage.googleapis.com" in (self.settings.llm_base_url or "").lower()
+            else None
+        )
+
+        if llm_available and ai_client is not None:
             try:
-                ai = UnifiedKaggleAIClient(self.settings)
-                user_prompt = self.verifier.build_verifier_prompt(effective_query, analysis, plan, bundle)
-                res = ai.chat_json(
+                user_prompt = self.verifier.build_verifier_prompt(
+                    effective_query,
+                    analysis,
+                    plan,
+                    bundle,
+                    calculations_block=calc_block,
+                )
+                res = ai_client.chat_json(
                     SYSTEM_PROMPT_VERIFY_AND_SYNTHESIZE,
                     user_prompt,
                     max_tokens=2048,
                     temperature=0.0,
                     seed=42,
+                    model_override=deep_models,
                 )
+                model_used = str(res.get("model_used") or self.settings.llm_model)
                 parsed = res.get("parsed") or extract_json_object(res.get("raw_text", ""))
                 matrix = self.verifier.parse_llm_matrix(
                     parsed,
@@ -733,7 +793,10 @@ class LegalRAGService:
 
         return QueryResponse(
             query=req.query,
+            rewritten_query=effective_query if was_rewritten else None,
             mode=mode,  # type: ignore[arg-type]
+            model_used=model_used,
+            semantic_search_used=semantic_used,
             actor_role=analysis.actor_role,
             question_intent=analysis.question_intent,
             legal_events=analysis.legal_events,
@@ -744,6 +807,15 @@ class LegalRAGService:
             verdict_label_vi=VERDICT_LABELS_VI.get(matrix.consistent_verdict, matrix.consistent_verdict),
             guard_reason=matrix.guard_reason,
             answer_text=answer_text,
+            calculations=[
+                CalculationItem(
+                    tool_name=cr.tool_name,
+                    title=cr.title,
+                    summary_vi=cr.summary_vi,
+                    legal_basis=cr.legal_basis,
+                )
+                for cr in calc_results
+            ],
             conditions=[
                 ConditionCheckItem(
                     condition_id=c.condition_id,
@@ -830,6 +902,14 @@ class LegalRAGService:
     def health(self) -> HealthResponse:
         services: dict[str, ServiceHealthItem] = {
             "bm25": ServiceHealthItem(status="ok", detail=f"{len(self.kb.unit_map)} units indexed"),
+            "semantic_v2": (
+                ServiceHealthItem(
+                    status="ok",
+                    detail=f"{len(self.semantic_v2.unit_ids)} articles ({self.semantic_v2.model_name})",
+                )
+                if self.semantic_v2 is not None
+                else ServiceHealthItem(status="offline", detail="Run build_semantic_index_v2.py")
+            ),
         }
         # Qdrant
         try:
