@@ -35,6 +35,10 @@ class QueryRequest(BaseModel):
         default="fast",
         description="Chế độ suy luận: 'fast' (Tiêu chuẩn — gemini-3.5-flash-lite) hoặc 'deep' (Chuyên sâu — gemini-3.8-flash)",
     )
+    mask_pii: bool = Field(
+        default=False,
+        description="Bật lớp ẩn danh PII (che CCCD, SĐT, email, họ tên) cục bộ trước khi gửi tới cloud LLM",
+    )
 
 
 class CitationDetail(BaseModel):
@@ -97,6 +101,7 @@ class QueryResponse(BaseModel):
     mode: Literal["live_llm", "offline_verified_demo"]
     model_used: str | None = None
     semantic_search_used: bool = False
+    pii_masked_count: int = 0
     actor_role: str
     question_intent: str
     legal_events: list[str]
@@ -203,3 +208,70 @@ class ArticleSearchHit(BaseModel):
 class ArticleSearchResponse(BaseModel):
     total: int
     items: list[ArticleSearchHit] = Field(default_factory=list)
+
+
+class DocumentRiskItem(BaseModel):
+    finding_id: str
+    severity: Literal["HIGH", "MEDIUM", "LOW"]
+    title: str
+    excerpt: str
+    explanation: str
+    legal_basis: str
+    citation_unit_id: str
+    recommendation: str
+
+
+class DocumentAnalyzeResponse(BaseModel):
+    filename: str
+    file_type: str
+    char_count: int
+    sections: int
+    doc_kind: str
+    event_date: str
+    mode: Literal["live_llm", "offline_verified_demo"]
+    model_used: str | None = None
+    pii_masked_count: int = 0
+    overall_risk: Literal["HIGH", "MEDIUM", "LOW"]
+    extracted_fields: dict[str, str] = Field(default_factory=dict)
+    findings: list[DocumentRiskItem] = Field(default_factory=list)
+    citations: list[CitationDetail] = Field(default_factory=list)
+    summary_vi: str
+    detailed_review: str
+    latency_sec: float = 0.0
+
+
+class SessionPayload(BaseModel):
+    id: str = Field(..., min_length=2, max_length=120)
+    title: str = Field(default="Phiên tư vấn mới", max_length=160)
+    pinned: bool = False
+    createdAt: int
+    updatedAt: int
+    messages: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class FeedbackCreateRequest(BaseModel):
+    session_id: str | None = None
+    message_id: str = Field(..., min_length=1, max_length=120)
+    query_text: str = Field(..., min_length=1, max_length=2000)
+    verdict: str | None = None
+    rating: Literal["up", "down"]
+    reason: str | None = None
+    note: str | None = None
+
+
+class FeedbackItemResponse(BaseModel):
+    id: str
+    session_id: str | None = None
+    message_id: str
+    rating: Literal["up", "down"]
+    reason: str | None = None
+    note: str | None = None
+    created_at: int
+
+
+class FeedbackStatsResponse(BaseModel):
+    total: int
+    up_count: int
+    down_count: int
+    satisfaction_rate: float
+    top_reasons: list[dict[str, Any]] = Field(default_factory=list)

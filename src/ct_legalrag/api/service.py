@@ -17,6 +17,7 @@ import time
 
 logger = logging.getLogger(__name__)
 from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,8 @@ from ct_legalrag.api.schemas import (
     CitationDetail,
     ConditionCheckItem,
     DemoScenarioItem,
+    DocumentAnalyzeResponse,
+    DocumentRiskItem,
     DocumentSummaryItem,
     ExceptionCheckItem,
     GraphTraceEdge,
@@ -66,6 +69,8 @@ from ct_legalrag.reasoning.verifier import (
 from ct_legalrag.retrieval.ct_retriever import CTTemporalGraphRetriever, RetrievedEvidenceBundle
 from ct_legalrag.retrieval.semantic_v2 import GeminiSemanticIndex
 from ct_legalrag.tools.calculator import auto_compute_legal_metrics
+from ct_legalrag.tools.document_analyzer import analyze_labor_document, extract_document_text
+from ct_legalrag.tools.pii_shield import mask_pii, unmask_pii
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 RELS_PATH = PROJECT_ROOT / "data" / "processed" / "legal_relations.jsonl"
@@ -649,15 +654,34 @@ class LegalRAGService:
 
         return "\n".join(sections)
 
-    def query(self, req: QueryRequest) -> QueryResponse:
+    def _iter_query_pipeline(self, req: QueryRequest) -> Iterator[tuple[str, Any]]:
+        """Chạy trọn bộ pipeline CT-LegalRAG V2 và phát sự kiện từng giai đoạn thật cho SSE."""
         t0 = time.perf_counter()
         llm_available = bool(req.use_llm and self._check_llm_reachable())
         ai_client = UnifiedKaggleAIClient(self.settings) if llm_available else None
 
-        # P8.2: Contextual Query Rewriting cho hội thoại đa lượt
+        # P9.4: Lớp ẩn danh thông tin nhạy cảm (PII Shield) trước khi gửi tới cloud API
+        pii_mapping: dict[str, str] = {}
+        raw_query = req.query
         hist_dicts = [{"role": t.role, "content": t.content} for t in req.conversation_history]
+        if req.mask_pii:
+            packed_parts = [raw_query] + [h["content"] for h in hist_dicts]
+            sentinel = "\n<<<CT_PII_SEP>>>\n"
+            masked_pack = mask_pii(sentinel.join(packed_parts))
+            pii_mapping = masked_pack.mapping
+            split_parts = masked_pack.masked_text.split(sentinel)
+            if len(split_parts) == len(packed_parts):
+                raw_query = split_parts[0]
+                for idx, part in enumerate(split_parts[1:]):
+                    hist_dicts[idx]["content"] = part
+            else:
+                m_single = mask_pii(raw_query)
+                raw_query = m_single.masked_text
+                pii_mapping = m_single.mapping
+
+        # P8.2: Contextual Query Rewriting cho hội thoại đa lượt
         effective_query, was_rewritten = rewrite_conversational_query(
-            req.query,
+            raw_query,
             hist_dicts,
             llm_client=ai_client,
             use_llm=llm_available,
@@ -680,6 +704,19 @@ class LegalRAGService:
             f"- {cr.title} ({cr.legal_basis}): {cr.summary_vi}" for cr in calc_results
         )
 
+        yield (
+            "stage",
+            {
+                "step": 1,
+                "code": "query_analysis",
+                "label": f"Phân tích tình huống & mốc hiệu lực {analysis.event_date}",
+                "event_date": analysis.event_date,
+                "legal_events": analysis.legal_events,
+                "pii_masked_count": len(pii_mapping),
+                "calc_count": len(calc_results),
+            },
+        )
+
         # P8.1: Tải nóng semantic index nếu vừa được dựng mới
         if self.semantic_v2 is None:
             self.semantic_v2 = GeminiSemanticIndex.load_if_exists(self.kb.unit_map, settings=self.settings)
@@ -699,6 +736,17 @@ class LegalRAGService:
             plan, bundle, analysis, self.retriever
         )
 
+        yield (
+            "stage",
+            {
+                "step": 2,
+                "code": "retrieval",
+                "label": f"Truy xuất {len(bundle.passages)} điều khoản hợp lệ ({'Hybrid Semantic + BM25' if semantic_used else 'BM25 + Graph'})",
+                "passages_count": len(bundle.passages),
+                "semantic_search_used": semantic_used,
+            },
+        )
+
         allowed_dates = [analysis.event_date] + (
             [analysis.comparison_date] if analysis.comparison_date else []
         )
@@ -716,6 +764,17 @@ class LegalRAGService:
             if req.reasoning_mode == "deep"
             and "generativelanguage.googleapis.com" in (self.settings.llm_base_url or "").lower()
             else None
+        )
+
+        yield (
+            "stage",
+            {
+                "step": 3,
+                "code": "verification",
+                "label": f"Đối chiếu {len(plan.required_conditions)} điều kiện & {len(plan.potential_exceptions)} ngoại lệ bảo vệ",
+                "conditions_count": len(plan.required_conditions),
+                "exceptions_count": len(plan.potential_exceptions),
+            },
         )
 
         if llm_available and ai_client is not None:
@@ -785,18 +844,43 @@ class LegalRAGService:
             )
             answer_text = self._render_natural_legal_memo(analysis, matrix, cited_ids)
 
+        # Khôi phục thông tin gốc cho người dùng nếu đã bật PII Shield
+        if pii_mapping:
+            answer_text = unmask_pii(answer_text, pii_mapping)
+            effective_query_out = unmask_pii(effective_query, pii_mapping)
+            missing_qs_out = [unmask_pii(q, pii_mapping) for q in matrix.missing_info_questions]
+        else:
+            effective_query_out = effective_query
+            missing_qs_out = matrix.missing_info_questions
+
+        yield (
+            "stage",
+            {
+                "step": 4,
+                "code": "synthesis",
+                "label": "Hoàn tất thẩm định căn cứ & tổng hợp lập luận pháp lý",
+                "verdict": matrix.consistent_verdict,
+            },
+        )
+
+        # Phát từng đoạn chữ cho SSE streaming mượt mà
+        chunk_size = 72
+        for pos in range(0, len(answer_text), chunk_size):
+            yield ("token", {"chunk": answer_text[pos : pos + chunk_size]})
+
         citations = [
             cd for uid in cited_ids if (cd := self._to_citation_detail(uid, allowed_dates)) is not None
         ]
         trace = self._collect_graph_trace(cited_ids or ret_uids[:6])
         naive_cmp = self._run_naive_comparison(effective_query, allowed_dates) if req.compare_naive else None
 
-        return QueryResponse(
+        resp = QueryResponse(
             query=req.query,
-            rewritten_query=effective_query if was_rewritten else None,
+            rewritten_query=effective_query_out if was_rewritten else None,
             mode=mode,  # type: ignore[arg-type]
             model_used=model_used,
             semantic_search_used=semantic_used,
+            pii_masked_count=len(pii_mapping),
             actor_role=analysis.actor_role,
             question_intent=analysis.question_intent,
             legal_events=analysis.legal_events,
@@ -822,7 +906,7 @@ class LegalRAGService:
                     description=c.description,
                     status=c.status,
                     citation=c.citation,
-                    rationale=c.rationale,
+                    rationale=unmask_pii(c.rationale, pii_mapping) if pii_mapping else c.rationale,
                 )
                 for c in matrix.conditions
             ],
@@ -833,14 +917,146 @@ class LegalRAGService:
                     effect=e.effect,
                     status=e.status,
                     citation=e.citation,
-                    rationale=e.rationale,
+                    rationale=unmask_pii(e.rationale, pii_mapping) if pii_mapping else e.rationale,
                 )
                 for e in matrix.exceptions
             ],
-            missing_info_questions=matrix.missing_info_questions,
+            missing_info_questions=missing_qs_out,
             citations=citations,
             graph_trace=trace,
             naive_comparison=naive_cmp,
+            latency_sec=round(time.perf_counter() - t0, 4),
+        )
+        yield ("done", resp)
+
+    def query(self, req: QueryRequest) -> QueryResponse:
+        final_resp: QueryResponse | None = None
+        for ev, payload in self._iter_query_pipeline(req):
+            if ev == "done":
+                final_resp = payload
+        assert final_resp is not None
+        return final_resp
+
+    def query_stream(self, req: QueryRequest) -> Iterator[str]:
+        """Sinh chuỗi chuẩn Server-Sent Events (`event: ...\ndata: ...\n\n`) cho P9.2."""
+        for ev, payload in self._iter_query_pipeline(req):
+            data_obj = payload.model_dump() if isinstance(payload, QueryResponse) else payload
+            yield f"event: {ev}\ndata: {json.dumps(data_obj, ensure_ascii=False)}\n\n"
+
+    def analyze_document(
+        self,
+        filename: str,
+        content: bytes,
+        *,
+        event_date: str = "2026-05-10",
+        mask_pii_flag: bool = True,
+        use_llm: bool = True,
+    ) -> DocumentAnalyzeResponse:
+        """P9.1: Đọc tệp PDF/DOCX/TXT, quét rủi ro điều khoản trái luật & tổng hợp biên bản thẩm định."""
+        t0 = time.perf_counter()
+        if not re.fullmatch(r"20\d{2}-\d{2}-\d{2}", event_date or ""):
+            event_date = "2026-05-10"
+
+        text, meta = extract_document_text(filename, content)
+        draft = analyze_labor_document(text, event_date=event_date)
+
+        # Kiểm chứng và gắn thẻ CitationDetail thật từ kho luật Corpus v2
+        cit_ids = list(dict.fromkeys(f.citation_unit_id for f in draft.findings))
+        if not cit_ids:
+            cit_ids = ["45-2019-QH14:v2021:Art21"]
+        citations = [
+            cd for uid in cit_ids if (cd := self._to_citation_detail(uid, [event_date])) is not None
+        ]
+
+        pii_mapping: dict[str, str] = {}
+        text_for_llm = text[:5500]
+        if mask_pii_flag:
+            m_res = mask_pii(text_for_llm)
+            text_for_llm = m_res.masked_text
+            pii_mapping = m_res.mapping
+
+        mode: str = "offline_verified_demo"
+        model_used: str | None = None
+        detailed_review = ""
+
+        llm_available = bool(use_llm and self._check_llm_reachable())
+        if llm_available:
+            try:
+                ai_client = UnifiedKaggleAIClient(self.settings)
+                findings_txt = "\n".join(
+                    f"- [{f.severity}] {f.title} | Căn cứ: {f.legal_basis} | Khuyến nghị: {f.recommendation}"
+                    for f in draft.findings
+                ) or "- Chưa phát hiện vi phạm cấm hiển nhiên trong bộ quy tắc quét nhanh."
+                sys_prompt = (
+                    "Bạn là chuyên gia thẩm định Hợp đồng Lao động & Quyết định nhân sự theo Pháp luật Lao động Việt Nam 2019–2026. "
+                    "Hãy viết báo cáo rà soát rõ ràng bằng tiếng Việt (Markdown gọn gàng), ưu tiên phân tích các rủi ro đã quét được "
+                    "và nêu khuyến nghị sửa đổi điều khoản cụ thể. Trả về DUY NHẤT JSON: {\"detailed_review\": \"...\"}"
+                )
+                usr_prompt = (
+                    f"LOẠI TÀI LIỆU: {draft.doc_kind}\nMỐC HIỆU LỰC ĐỐI CHIẾU: {event_date}\n"
+                    f"THÔNG TIN TRÍCH XUẤT: {json.dumps(draft.extracted_fields, ensure_ascii=False)}\n"
+                    f"CÁC DẤU HIỆU RỦI RO TẤT ĐỊNH ĐÃ PHÁT HIỆN:\n{findings_txt}\n\n"
+                    f"NỘI DUNG TRÍCH ĐOẠN TÀI LIỆU:\n{text_for_llm}\n\nTrả về JSON chuẩn:"
+                )
+                res = ai_client.chat_json(sys_prompt, usr_prompt, temperature=0.0, max_tokens=1400)
+                parsed = res.get("parsed") or {}
+                raw_rev = str(parsed.get("detailed_review") or "").strip()
+                if raw_rev:
+                    detailed_review = unmask_pii(raw_rev, pii_mapping) if pii_mapping else raw_rev
+                    mode = "live_llm"
+                    model_used = str(res.get("model_used") or self.settings.llm_model)
+            except Exception as exc:
+                logger.warning("LLM document review failed, using deterministic audit memo: %s", exc)
+
+        if not detailed_review:
+            lines = [draft.summary_vi]
+            if draft.extracted_fields:
+                lines.append("\n**Thông tin cốt lõi trích xuất từ tài liệu:**")
+                for k, v in draft.extracted_fields.items():
+                    lines.append(f"- **{k}:** {v}")
+            if draft.findings:
+                lines.append("\n**Các điều khoản cần lưu ý / có dấu hiệu trái luật:**")
+                for idx, f in enumerate(draft.findings, start=1):
+                    lines.append(
+                        f"{idx}. **[{f.severity}] {f.title}** ({f.legal_basis})\n"
+                        f"   - *Phân tích:* {f.explanation}\n"
+                        f"   - *Khuyến nghị:* {f.recommendation}"
+                    )
+            else:
+                lines.append(
+                    "\n**Khuyến nghị rà soát bổ sung:** Kiểm tra đầy đủ 10 nội dung chủ yếu của HĐLĐ theo Điều 21 BLLĐ 2019 "
+                    "(địa điểm làm việc, thời giờ làm việc/nghỉ ngơi, kỳ hạn trả lương, trang bị bảo hộ và chế độ BHXH)."
+                )
+            detailed_review = "\n".join(lines)
+
+        return DocumentAnalyzeResponse(
+            filename=filename,
+            file_type=str(meta["file_type"]),
+            char_count=int(meta["char_count"]),
+            sections=int(meta["sections"]),
+            doc_kind=draft.doc_kind,
+            event_date=event_date,
+            mode=mode,  # type: ignore[arg-type]
+            model_used=model_used,
+            pii_masked_count=len(pii_mapping),
+            overall_risk=draft.overall_risk,
+            extracted_fields=draft.extracted_fields,
+            findings=[
+                DocumentRiskItem(
+                    finding_id=f.finding_id,
+                    severity=f.severity,
+                    title=f.title,
+                    excerpt=f.excerpt,
+                    explanation=f.explanation,
+                    legal_basis=f.legal_basis,
+                    citation_unit_id=f.citation_unit_id,
+                    recommendation=f.recommendation,
+                )
+                for f in draft.findings
+            ],
+            citations=citations,
+            summary_vi=draft.summary_vi,
+            detailed_review=detailed_review,
             latency_sec=round(time.perf_counter() - t0, 4),
         )
 
