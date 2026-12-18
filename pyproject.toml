@@ -58,9 +58,10 @@ eval = [
     "seaborn>=0.13.2",
 ]
 
-# Phase 6: Backend API
+# Phase 6 & 9: Backend API (kèm UploadFile multipart)
 api = [
     "fastapi>=0.115.0",
+    "python-multipart>=0.0.12",
     "uvicorn[standard]>=0.32.0",
 ]
 
