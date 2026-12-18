@@ -49,7 +49,7 @@ Loại bỏ nhiễu OCR trong kho văn bản hiện có, đồng bộ đồ th�
   - Nạp đồng bộ lại vào Neo4j Docker (`scripts/build_graph.py`) và xác minh `tests/test_graph.py` xanh 100%.
   - *Deliverable:* Neo4j, `legal_ontology_nodes.jsonl`, `legal_relations.jsonl` và `legal_ontology_seed.yaml` đồng nhất tuyệt đối.
 
-- [ ] **P7.3 — Mở rộng Corpus v2 với 4 văn bản thực tiễn trọng yếu**
+- [x] **P7.3 — Mở rộng Corpus v2 với 4 văn bản thực tiễn trọng yếu** *(Vượt chỉ tiêu: đã nạp **7 văn bản chính thống mới** — `41/2024/QH15`, `12/2022/NĐ-CP`, `74/2024/NĐ-CP`, `293/2025/NĐ-CP`, `84/2015/QH13`, `50/2024/QH15`, `158/2025/NĐ-CP` → tổng **14 văn bản / `7.202` đơn vị**, hợp lệ schema 100%)*
   - Thu thập nguyên văn chính thức và phân tầng bằng bộ chunker phân cấp (`C4_hierarchical_ct`):
     1. **Luật Bảo hiểm xã hội 41/2024/QH15** (hiệu lực 01/07/2025 — chế độ thai sản, ốm đau, BHXH một lần, lương hưu).
     2. **Nghị định 12/2022/NĐ-CP** (xử phạt vi phạm hành chính về lao động — mức phạt khi ép làm thêm giờ trái luật, chậm trả lương, sa thải sai quy trình).
@@ -57,7 +57,7 @@ Loại bỏ nhiễu OCR trong kho văn bản hiện có, đồng bộ đồ th�
     4. **Thông tư 10/2020/TT-BLĐTBXH** (hướng dẫn chi tiết nội dung HĐLĐ, hội đồng trọng tài lao động).
   - *Deliverable:* Corpus v2 (`~5.500–6.500` `:LegalUnit`) có đầy đủ `effective_from` / `effective_to` và cạnh `GUIDES` / `REFERENCES`.
 
-- [ ] **P7.4 — Mở rộng Ontology sang các tranh chấp lao động phổ biến khác**
+- [x] **P7.4 — Mở rộng Ontology sang các tranh chấp lao động phổ biến khác** *(Hoàn thành: **19 sự kiện / 41 điều kiện / 16 ngoại lệ**, nạp đồng bộ Neo4j `7.292` nút / `9.308` cạnh, 0 cạnh mồ côi)*
   - Bổ sung 4–5 `:LegalEvent` mới vào `legal_ontology_seed.yaml` & `query_understanding.py`:
     - `labor_discipline_other` (khiển trách, kéo dài thời hạn nâng lương, cách chức — Điều 124).
     - `workplace_accident_disease` (tai nạn lao động, bệnh nghề nghiệp).

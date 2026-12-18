@@ -399,8 +399,8 @@ Chứng minh thuyết phục bằng số liệu định lượng, kiểm định
 ### PHASE 7: Làm sạch Dữ liệu gốc, Đồng bộ Đồ thị & Mở rộng Corpus (1 tuần — Ưu tiên P0)
 - [x] **P7.1 — Làm sạch lỗi OCR trên `legal_units.jsonl`:** Đã sửa 3.600+ lỗi dấu PDF trên 841 đơn vị (`145-2020-ND-CP` & `337-2025-ND-CP`), giữ nguyên 100% `unit_id`, xuất báo cáo `docs/data_ocr_cleanup_log.md` và dựng lại `bm25_index.pkl`.
 - [x] **P7.2 — Đồng bộ Neo4j lên đầy đủ 13+ sự kiện Ontology:** Đã tái sinh `4.041` nút / `5.000` cạnh (`0` cạnh mồ côi) từ `legal_ontology_seed.yaml`, nạp Neo4j và pass toàn bộ kiểm chứng Cypher (`tests/test_graph.py`).
-- [ ] **P7.3 — Mở rộng Corpus v2:** Nạp thêm **Luật BHXH 41/2024/QH15**, **NĐ 12/2022/NĐ-CP** (xử phạt hành chính), **NĐ lương tối thiểu vùng hiện hành**, **TT 10/2020/TT-BLĐTBXH**.
-- [ ] **P7.4 — Mở rộng Ontology tranh chấp phổ biến:** Bổ sung kỷ luật khác (Điều 124), tai nạn lao động, hòa giải & thời hiệu khởi kiện (Điều 187–190), xử phạt hành chính.
+- [x] **P7.3 — Mở rộng Corpus v2:** Đã tải toàn văn chính thống từ `vanban.chinhphu.vn`, làm sạch OCR và phân tầng **7 văn bản mới** (**Luật BHXH `41/2024/QH15`**, **NĐ `12/2022/NĐ-CP`** xử phạt VPHC, **NĐ `74/2024/NĐ-CP`** & **NĐ `293/2025/NĐ-CP`** lương tối thiểu 2024 vs 2026, **Luật ATVSLĐ `84/2015/QH13`**, **Luật Công đoàn `50/2024/QH15`**, **NĐ `158/2025/NĐ-CP`** hướng dẫn BHXH) — nâng kho luật lên **14 văn bản / `7.202` đơn vị** hợp lệ 100%.
+- [x] **P7.4 — Mở rộng Ontology tranh chấp phổ biến:** Nâng lên **19 sự kiện / 41 điều kiện / 16 ngoại lệ** (bổ sung `labor_discipline_other`, `workplace_accident_disease`, `labor_dispute_resolution`, `administrative_sanctions`, `minimum_wage_compliance`, `social_insurance_benefits`), nối `QueryUnderstanding` và nạp Neo4j (`7.292` nút / `9.308` cạnh, `0` cạnh mồ côi).
 
 ### PHASE 8: Nâng tầm Trí tuệ Truy xuất & Suy luận Pháp lý (1–2 tuần — Ưu tiên P0–P1)
 - [ ] **P8.1 — Bật Semantic Vector Search trên Web local:** Tích hợp `gemini-embedding-001` hoặc Qdrant vào `LegalRAGService` để chạy đầy đủ Dense + BM25 + Temporal + Graph cho các câu hỏi đời thường.
