@@ -25,7 +25,7 @@
     },
     "split": {
       "type": "string",
-      "enum": ["sample", "dev", "test"]
+      "enum": ["sample", "dev", "test", "ood"]
     },
     "category": {
       "type": "string",

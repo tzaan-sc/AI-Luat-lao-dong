@@ -1,0 +1,4 @@
+﻿system,recall@5,recall@10,mrr,temporal_accuracy,citation_f1,hallucinated_citation_rate,condition_coverage,exception_coverage,answer_accuracy,faithfulness,latency_sec
+V2_BM25_Graph_Det,0.7233,0.8467,0.761,0.96,0.3142,0.0,0.96,0.0,0.64,0.782,0.8778
+V2_Hybrid_Semantic_Det,0.7767,0.9033,0.8654,0.96,0.3085,0.0,0.98,0.0,0.64,0.7953,2.3744
+V2_Live_Gemini_Hybrid,0.7767,0.9033,0.8654,1.0,0.7435,0.0,1.0,0.0,0.86,0.7731,5.0745

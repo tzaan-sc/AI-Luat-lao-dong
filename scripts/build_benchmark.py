@@ -80,16 +80,20 @@ def collect_all_items() -> list[dict[str, Any]]:
 
 
 def audit_items(
-    items: list[dict[str, Any]], unit_map: dict[str, dict[str, Any]]
+    items: list[dict[str, Any]],
+    unit_map: dict[str, dict[str, Any]],
+    *,
+    check_quotas: bool = True,
 ) -> list[str]:
     """Kiểm định 100% tính tồn tại của unit_id, tính hợp lệ thời gian, và tính nhất quán nhãn."""
     errors: list[str] = []
 
     # 1. Kiểm tra số lượng & trùng lặp ID / Query
-    cat_counts = Counter(it["category"] for it in items)
-    for cat, expected in TOTAL_QUOTAS.items():
-        if cat_counts[cat] != expected:
-            errors.append(f"Category {cat}: kỳ vọng {expected}, thực tế {cat_counts[cat]}")
+    if check_quotas:
+        cat_counts = Counter(it["category"] for it in items)
+        for cat, expected in TOTAL_QUOTAS.items():
+            if cat_counts[cat] != expected:
+                errors.append(f"Category {cat}: kỳ vọng {expected}, thực tế {cat_counts[cat]}")
 
     seen_ids: set[str] = set()
     seen_queries: set[str] = set()
