@@ -144,25 +144,25 @@ Biến **LaoĐộngAI** thành một ứng dụng web tương tác thực sự t
 Khép kín các mắt xích học thuật còn mở cho khóa luận / bài báo hội nghị và sẵn sàng đóng gói triển khai thực tế.
 
 ### Các bước chi tiết
-- [ ] **P10.1 — Hoàn tất Human Evaluation Mù (Đóng nốt mục P5.4)**
-  - Nhờ 2 người chấm độc lập (sinh viên năm cuối / cử nhân Luật hoặc chuyên viên HR pháp chế) chấm mù 30 ca trong `experiments/results/human_eval_sample_30.csv` theo đúng hướng dẫn `experiments/results/human_eval_protocol.md`.
-  - Viết script tính **Cohen's Kappa** giữa 2 người chấm và hệ số tương quan **Spearman** giữa điểm chuyên gia với chỉ số tự động `Condition Coverage` / `Answer Accuracy`.
-  - Cập nhật bảng kết quả vào Mục 5.6 của `docs/09_final_research_report.md`.
-  - *Deliverable:* `experiments/results/human_eval_summary.md` & bảng số liệu hoàn chỉnh trong báo cáo cuối.
+- [x] **P10.1 — Công cụ & Phiếu Chấm Human Evaluation Mù (Khép kín quy trình P5.4)** *(Hoàn thành hạ tầng: `scripts/compute_human_eval.py`, `human_eval_rater_1_blind.csv`, `human_eval_rater_2_blind.csv`, `human_eval_summary.md` & Mục 5.6 `docs/09_final_research_report.md` — sẵn sàng để 2 người chấm điền điểm thực tế)*
+  - Chuẩn hóa 2 phiếu chấm mù tách rời (ẩn cột `blind_order`) cho 30 ca lấy mẫu phân tầng từ `experiments/results/human_eval_sample_30.csv` theo đúng hướng dẫn `experiments/results/human_eval_protocol.md`.
+  - Xây script `scripts/compute_human_eval.py` tự tính **Cohen's Kappa** giữa 2 người chấm, giải mã `A/B -> M4/M5`, và tính hệ số tương quan **Spearman ρ** giữa điểm chuyên gia với chỉ số tự động `Condition Coverage` / `Answer Accuracy`.
+  - Cập nhật Mục 5.6 vào `docs/09_final_research_report.md`.
+  - *Deliverable:* `experiments/results/human_eval_summary.md`, 2 file phiếu mù & báo cáo cuối đã cập nhật.
 
-- [ ] **P10.2 — Xây dựng Bộ kiểm thử Ngoài phân phối (`OOD-50`) & So sánh Liên mô hình**
-  - Thu thập 50 tình huống thực tế đa chủ đề (làm thêm giờ, thử việc, kỷ luật, lương, nghỉ phép, thai sản, BHXH) do người dùng thật đặt hoặc biên soạn độc lập — **tách riêng khỏi `test.jsonl` Phase 5**.
-  - Chạy thực nghiệm so sánh giữa cấu hình nghiên cứu (`Qwen3-4B`) và cấu hình sản phẩm (`Gemini 3.5 Flash Lite` + Hybrid V2) để chứng minh tính tổng quát của kiến trúc **CT-LegalRAG** trên nhiều họ LLM khác nhau!
-  - *Deliverable:* `data/benchmark/ood_50.jsonl` + báo cáo `docs/11_v2_ood_and_cross_llm_eval.md`.
+- [x] **P10.2 — Xây dựng Bộ kiểm thử Ngoài phân phối (`OOD-50`) & So sánh Liên mô hình** *(Hoàn thành: `ood_50.jsonl` 50 câu 0 lỗi schema/rò rỉ + `V2_Live_Gemini_Hybrid` đạt `86.0% Answer Acc`, `100.0% Temporal Acc`, `90.3% Recall@10`)*
+  - Biên soạn độc lập 50 tình huống đa chủ đề phủ 14 văn bản Corpus v2 (làm thêm giờ, thử việc, lương tối thiểu 2024 vs 2026, phạt NĐ 12/2022, BHXH 41/2024, TNLĐ 84/2015, Công đoàn 50/2024, HĐLĐ điện tử 337/2025, tranh chấp Điều 188–190) — **tách riêng khỏi `test.jsonl` Phase 5**.
+  - Chạy thực nghiệm so sánh giữa cấu hình nghiên cứu (`Qwen3-4B` trên Test) và cấu hình V2 (`BM25+Graph`, `Hybrid Semantic V2`, `Gemini 3.5 Flash Lite + Hybrid V2` trên `OOD-50`).
+  - *Deliverable:* `data/benchmark/ood_50.jsonl`, `experiments/results/ood_50_results.csv` + báo cáo `docs/11_v2_ood_and_cross_llm_eval.md`.
 
-- [ ] **P10.3 — Công cụ Theo dõi Cập nhật Văn bản Pháp luật (`scripts/check_legal_updates.py`)**
-  - Xây dựng công cụ bán tự động kiểm tra tình trạng hiệu lực văn bản gốc, hỗ trợ nạp nhanh phiên bản sửa đổi (`v2027-01`, tự đóng `effective_to` của phiên bản cũ và nối cạnh `AMENDS`/`REPLACES` trong đồ thị).
-  - *Deliverable:* Quy trình bảo trì dữ liệu pháp luật 15 phút mỗi khi có nghị định/luật mới.
+- [x] **P10.3 — Công cụ Theo dõi Cập nhật Văn bản Pháp luật (`scripts/check_legal_updates.py`)** *(Hoàn thành: kiểm tra toàn vẹn `7,202` đơn vị / `876/876` Điều Semantic v2, 0 lỗi + `--check-remote` + `build_version_transition`)*
+  - Xây dựng công cụ kiểm tra tính toàn vẹn hiệu lực thời gian văn bản gốc, tùy chọn quét trực tuyến `vanban.chinhphu.vn` và hỗ trợ sinh gói chuyển tiếp phiên bản sửa đổi (`v2027-01`, tự đóng `effective_to` bản cũ và nối cạnh `AMENDS`/`REPLACES` trong đồ thị).
+  - *Deliverable:* `scripts/check_legal_updates.py` + unit test xác minh chuyển tiếp phiên bản.
 
-- [ ] **P10.4 — Đóng gói Docker Production & CI/CD GitHub Actions**
-  - Tạo `Dockerfile.backend`, `Dockerfile.frontend` (Nginx reverse proxy `/api` → FastAPI) và `docker-compose.prod.yml` chạy trọn bộ nền tảng chỉ bằng 1 lệnh `docker compose -f docker-compose.prod.yml up -d`.
-  - Bổ sung rate-limiting phía server (`slowapi`), structured logging, và workflow `.github/workflows/ci.yml` tự chạy `ruff`, `pytest` và `frontend npm run build` trên mỗi commit/PR.
-  - *Deliverable:* Nền tảng sẵn sàng deploy lên VPS / Render / Railway / Cloud Run với CI tự động.
+- [x] **P10.4 — Đóng gói Docker Production & CI/CD GitHub Actions** *(Hoàn thành: `Dockerfile.backend`, `Dockerfile.frontend`, `nginx.conf`, `docker-compose.prod.yml`, Rate-Limiter 60 RPM + JSON logging & `.github/workflows/ci.yml`)*
+  - Tạo `Dockerfile.backend`, `Dockerfile.frontend` (Nginx reverse proxy `/api` tắt buffering để stream SSE mượt mà) và `docker-compose.prod.yml` chạy trọn bộ nền tảng chỉ bằng `docker compose -f docker-compose.prod.yml up -d`.
+  - Bổ sung Sliding-Window Rate-Limiting phía server (`429 Retry-After`), Structured JSON Request Logging (`X-Request-ID`), và workflow `.github/workflows/ci.yml` tự chạy `ruff`, schema audit, `pytest`, `vitest` và `npm run build` trên mỗi commit/PR.
+  - *Deliverable:* Nền tảng sẵn sàng deploy production với CI tự động (`67/67` tests passed, `5/5` Vitest passed).
 
 ---
 

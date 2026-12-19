@@ -156,6 +156,11 @@ Mọi hệ thống `M1–M5` và 5 biến thể Ablation đều dùng **cùng 1 
 2. **Article-only (`C3`) phình ngữ cảnh gấp 1.82 lần (`10,105` ký tự ở Top-5):** Gây nhiễu mạnh và vượt giới hạn cửa sổ context `6,144` token của `Qwen3-4B` khi truy xuất Top-8/Top-10, đồng thời chỉ định vị chính xác `3.9%` trích dẫn cấp Khoản/Điểm.
 3. **Hierarchical Legal Chunking (`C4`) tối ưu cho suy luận kiểm chứng:** Bảo toàn **100.0% biên pháp lý**, đạt **`Exact Clause/Point R@5 = 74.7%`** ($p < 0.0001$ so với cả 3 chiến lược kia), cắt giảm **45.2%** độ dài ngữ cảnh so với cắt cấp Điều, và độ phủ cấp Điều được bổ trợ trực tiếp lên `76.7%` / `84.3%` (R@5/R@10) khi kết hợp với C1 Ontology Seed & C2 Graph Expansion trong `M5`.
 
+### 5.6. Chuẩn hóa Đánh giá Con người Mù (P5.4 / P10.1) & Đánh giá Ngoài phân phối V2 (`OOD-50`)
+
+- **Đánh giá Con người Mù (Blinded A/B):** Đã xuất 30 ca lấy mẫu phân tầng (`seed=42`, `M4_temporal_rag` vs `M5_ct_legalrag`) thành 2 phiếu chấm độc lập ẩn cột giải mã tại [`human_eval_rater_1_blind.csv`](../experiments/results/human_eval_rater_1_blind.csv) và [`human_eval_rater_2_blind.csv`](../experiments/results/human_eval_rater_2_blind.csv), kèm script tính **Cohen's Kappa** & tương quan **Spearman ρ** tại [`scripts/compute_human_eval.py`](../scripts/compute_human_eval.py) và báo cáo tổng hợp [`human_eval_summary.md`](../experiments/results/human_eval_summary.md) *(trạng thái: sẵn sàng chờ chuyên gia/người chấm độc lập điền điểm)*.
+- **Khái quát hóa trên bộ Ngoài phân phối `OOD-50` (Phase 10 — Corpus v2 14 văn bản, N = 50):** Khi mở rộng ra 14 văn bản và kết hợp Hybrid Semantic (`gemini-embedding-2` + BM25 + Legal Graph) cùng `gemini-3.5-flash-lite`, hệ thống đạt **`Recall@5 = 77.7%`**, **`Recall@10 = 90.3%`**, **`Temporal Accuracy = 100.0%`**, **`Citation F1 = 74.4%`**, **`Condition Coverage = 100.0%`**, **`Answer Accuracy = 86.0%`** và giữ vững **`Hallucinated Citation = 0.0%`** (xem chi tiết tại [`docs/11_v2_ood_and_cross_llm_eval.md`](11_v2_ood_and_cross_llm_eval.md)).
+
 ---
 
 ## 6. Thảo luận, Hạn chế & Đạo đức AI Pháp lý (Discussion & Limitations)
