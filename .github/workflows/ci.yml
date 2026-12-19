@@ -1,0 +1,65 @@
+name: CT-LegalRAG CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Lint, Schema & Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.11 & install dependencies
+        run: |
+          uv python install 3.11
+          uv sync --extra api --extra ingestion --extra dev
+
+      - name: Run Ruff critical & bugbear checks
+        run: uv run ruff check --select E9,F63,F7,F82,F841,F401 src/ct_legalrag/api src/ct_legalrag/tools tests/test_api.py tests/test_calculator.py tests/test_phase9.py tests/test_phase10.py scripts/compute_human_eval.py scripts/build_ood_50.py scripts/evaluate_ood_50.py scripts/check_legal_updates.py
+
+      - name: Validate legal corpus & benchmarks (dev, test, ood_50)
+        run: |
+          uv run python scripts/validate_data.py --kind legal --file data/processed/legal_units.jsonl
+          uv run python scripts/validate_data.py --kind benchmark --file data/benchmark/dev.jsonl
+          uv run python scripts/validate_data.py --kind benchmark --file data/benchmark/test.jsonl
+          uv run python scripts/validate_data.py --kind benchmark --file data/benchmark/ood_50.jsonl
+          uv run python scripts/check_legal_updates.py
+
+      - name: Run full pytest suite
+        run: uv run pytest -q
+
+  frontend:
+    name: Frontend Vitest & TypeScript Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run Vitest unit tests
+        run: npm run test
+
+      - name: Build TypeScript & Vite production bundle
+        run: npm run build

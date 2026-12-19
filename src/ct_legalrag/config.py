@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     embedder_base_url: str = ""  # Để trống -> tự dùng LLM_BASE_URL (khi dùng Kaggle unified gateway)
     reranker_base_url: str = ""  # Để trống -> tự dùng LLM_BASE_URL (khi dùng Kaggle unified gateway)
 
+    # Production Safety & Observability (Phase 10 — P10.4)
+    rate_limit_enabled: bool = True
+    rate_limit_rpm: int = Field(default=60, ge=1, le=10000)
+    log_json_requests: bool = True
+
 
 def load_experiment_config(path: Path | None = None) -> dict[str, Any]:
     """Đọc cấu hình thực nghiệm từ file YAML."""

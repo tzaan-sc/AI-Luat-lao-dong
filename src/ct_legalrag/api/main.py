@@ -1,4 +1,4 @@
-"""Ứng dụng FastAPI cho CT-LegalRAG Demo & Verification UI (Phase 6 — P6.1).
+"""Ứng dụng FastAPI cho CT-LegalRAG Demo & Verification UI (Phase 6 & Phase 9–10).
 
 Chạy local:
     uv run uvicorn ct_legalrag.api.main:app --reload --port 8000
@@ -8,9 +8,17 @@ Swagger docs:
 
 from __future__ import annotations
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import json
+import logging
+import threading
+import time
+import uuid
+from collections import defaultdict, deque
+from typing import Annotated
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from ct_legalrag.api.schemas import (
     ArticleDetailResponse,
@@ -29,6 +37,47 @@ from ct_legalrag.api.schemas import (
 )
 from ct_legalrag.api.service import DEMO_SCENARIOS, get_service
 from ct_legalrag.api.storage import get_store
+from ct_legalrag.config import get_settings
+
+logger = logging.getLogger("ct_legalrag.api")
+
+_RATE_LIMITED_PATHS = {"/api/v1/query", "/api/v1/query/stream", "/api/v1/documents/analyze"}
+
+
+class SlidingWindowRateLimiter:
+    """Bộ giới hạn tần suất theo IP trên cửa sổ trượt 60 giây (Phase 10 — P10.4)."""
+
+    def __init__(self, max_rpm: int = 60, window_seconds: int = 60, enabled: bool = True) -> None:
+        self.max_rpm = max(1, max_rpm)
+        self.window_seconds = max(1, window_seconds)
+        self.enabled = enabled
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+    def check(self, key: str, now: float | None = None) -> tuple[bool, int, int]:
+        """Trả về `(allowed, remaining, retry_after_seconds)`."""
+        if not self.enabled:
+            return True, self.max_rpm, 0
+
+        ts = time.monotonic() if now is None else now
+        cutoff = ts - self.window_seconds
+        with self._lock:
+            q = self._hits[key]
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= self.max_rpm:
+                retry_after = max(1, int(self.window_seconds - (ts - q[0])) + 1)
+                return False, 0, retry_after
+            q.append(ts)
+            remaining = max(0, self.max_rpm - len(q))
+            return True, remaining, 0
+
+
+settings = get_settings()
 
 app = FastAPI(
     title="CT-LegalRAG API — Vietnamese Labor Law QA",
@@ -39,6 +88,11 @@ app = FastAPI(
     version="2.0.0",
 )
 
+app.state.rate_limiter = SlidingWindowRateLimiter(
+    max_rpm=settings.rate_limit_rpm,
+    enabled=settings.rate_limit_enabled,
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -46,6 +100,63 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def structured_logging_and_rate_limit(request: Request, call_next):
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    client_ip = (
+        (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        or (request.client.host if request.client else "unknown")
+    )
+    path = request.url.path
+    t0 = time.perf_counter()
+
+    limiter: SlidingWindowRateLimiter = getattr(
+        app.state, "rate_limiter", SlidingWindowRateLimiter(enabled=False)
+    )
+    remaining_hdr: str | None = None
+    if request.method == "POST" and path in _RATE_LIMITED_PATHS:
+        allowed, remaining, retry_after = limiter.check(f"{client_ip}:{path}")
+        remaining_hdr = str(remaining)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "detail": (
+                        f"Quá nhiều yêu cầu trong 1 phút (tối đa {limiter.max_rpm} lượt/phút). "
+                        f"Vui lòng thử lại sau {retry_after} giây."
+                    ),
+                    "retry_after_sec": retry_after,
+                },
+                headers={
+                    "Retry-After": str(retry_after),
+                    "X-Request-ID": req_id,
+                    "X-RateLimit-Remaining": "0",
+                },
+            )
+
+    response = await call_next(request)
+    dur_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    response.headers["X-Request-ID"] = req_id
+    if remaining_hdr is not None:
+        response.headers["X-RateLimit-Remaining"] = remaining_hdr
+
+    if settings.log_json_requests:
+        logger.info(
+            json.dumps(
+                {
+                    "request_id": req_id,
+                    "method": request.method,
+                    "path": path,
+                    "status": response.status_code,
+                    "duration_ms": dur_ms,
+                    "client_ip": client_ip,
+                },
+                ensure_ascii=False,
+            )
+        )
+    return response
 
 
 @app.get("/api/v1/health", response_model=HealthResponse, tags=["System"])
@@ -80,10 +191,10 @@ def query_legal_qa_stream(req: QueryRequest) -> StreamingResponse:
 
 @app.post("/api/v1/documents/analyze", response_model=DocumentAnalyzeResponse, tags=["Document Audit"])
 async def analyze_labor_document_endpoint(
-    file: UploadFile = File(...),
-    event_date: str = Form("2026-05-10"),
-    mask_pii: bool = Form(True),
-    use_llm: bool = Form(True),
+    file: Annotated[UploadFile, File()],
+    event_date: Annotated[str, Form()] = "2026-05-10",
+    mask_pii: Annotated[bool, Form()] = True,
+    use_llm: Annotated[bool, Form()] = True,
 ) -> DocumentAnalyzeResponse:
     """P9.1: Tải lên và rà soát rủi ro Hợp đồng lao động / Quyết định (PDF, DOCX, TXT)."""
     content = await file.read()

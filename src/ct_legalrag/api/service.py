@@ -46,8 +46,8 @@ from ct_legalrag.api.schemas import (
     ServiceHealthItem,
 )
 from ct_legalrag.config import Settings, get_settings
-from ct_legalrag.generation.answer_generator import render_deterministic_answer, sanitize_citations
-from ct_legalrag.generation.llm_client import UnifiedKaggleAIClient, extract_json_object, strip_qwen_think
+from ct_legalrag.generation.answer_generator import sanitize_citations
+from ct_legalrag.generation.llm_client import UnifiedKaggleAIClient, extract_json_object
 from ct_legalrag.indexing.build_bm25 import DEFAULT_BM25_PATH, LegalBM25Index
 from ct_legalrag.indexing.build_graph import create_driver
 from ct_legalrag.reasoning.condition_extractor import (
@@ -171,7 +171,7 @@ class LegalRAGService:
         self.settings = settings or get_settings()
         self.kb = OntologyKnowledgeBase()
         self.doc_titles: dict[str, str] = {}
-        for uid, u in self.kb.unit_map.items():
+        for _uid, u in self.kb.unit_map.items():
             if u.get("doc_code") and u.get("doc_code") not in self.doc_titles:
                 self.doc_titles[u["doc_code"]] = u.get("doc_title") or u["doc_code"]
 

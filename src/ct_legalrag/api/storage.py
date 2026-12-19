@@ -7,6 +7,7 @@ Tệp DB mặc định: `data/app_state.db` (đã có trong `.gitignore` qua quy
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "app_state.db"
+DEFAULT_DB_PATH = Path(os.environ.get("CT_APP_DB_PATH") or (PROJECT_ROOT / "data" / "app_state.db"))
 
 
 class AppStateStore:

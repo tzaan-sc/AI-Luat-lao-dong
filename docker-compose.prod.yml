@@ -1,0 +1,74 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    container_name: ct_legalrag_prod_qdrant
+    restart: unless-stopped
+    volumes:
+      - qdrant_prod_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && head -n 1 <&3 | grep -q 200'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: ct_legalrag_prod_neo4j
+    restart: unless-stopped
+    environment:
+      - NEO4J_AUTH=${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-ct_legalrag_dev_password}
+      - NEO4J_PLUGINS=["apoc"]
+      - NEO4J_server_memory_heap_initial__size=512m
+      - NEO4J_server_memory_heap_max__size=1G
+    volumes:
+      - neo4j_prod_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: ct-legalrag-backend:v2
+    container_name: ct_legalrag_prod_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PROJECT_ENV=production
+      - QDRANT_URL=http://qdrant:6333
+      - NEO4J_URI=bolt://neo4j:7687
+      - RATE_LIMIT_ENABLED=true
+      - RATE_LIMIT_RPM=${RATE_LIMIT_RPM:-60}
+      - LOG_JSON_REQUESTS=true
+      - CT_APP_DB_PATH=/app/state/app_state.db
+    volumes:
+      - ./data/processed:/app/data/processed
+      - backend_state_data:/app/state
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: ct-legalrag-frontend:v2
+    container_name: ct_legalrag_prod_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  qdrant_prod_data:
+  neo4j_prod_data:
+  backend_state_data:
